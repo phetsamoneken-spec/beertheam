@@ -49,7 +49,9 @@ export function connect(inWindow) {
   url.searchParams.set("ehpages", key);
   if (inWindow) url.searchParams.set("mode", "popup");
   return new Promise((resolve, reject) => {
+    let closeWatch;
     function cleanup() {
+      clearInterval(closeWatch);
       clearTimeout(timer);
       window.removeEventListener("message", ready);
     }
@@ -83,7 +85,10 @@ export function connect(inWindow) {
     window.addEventListener("message", ready);
     if (inWindow) {
       popup = window.open(url.href, "_blank", "popup,width=525,height=630");
-      if (!popup) fail("BLOCKED");
+      if (!popup) return fail("BLOCKED");
+      closeWatch = setInterval(() => {
+        if (popup?.closed) fail("CLOSED");
+      }, 400);
     } else {
       frame = document.createElement("iframe");
       frame.hidden = true;

@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents } from "./sheets.js?v=5.1";
+import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents } from "./sheets.js?v=5.2";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
@@ -332,16 +332,6 @@ var defaultAttributes = {
   "stroke-linejoin": "round"
 };
 
-// node_modules/lucide/dist/esm/icons/arrow-right.js
-var ArrowRight = [
-  "svg",
-  defaultAttributes,
-  [
-    ["path", { d: "M5 12h14" }],
-    ["path", { d: "m12 5 7 7-7 7" }]
-  ]
-];
-
 // node_modules/lucide/dist/esm/icons/calendar.js
 var Calendar = [
   "svg",
@@ -456,6 +446,17 @@ var Download = [
   ]
 ];
 
+// node_modules/lucide/dist/esm/icons/external-link.js
+var ExternalLink = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M15 3h6v6" }],
+    ["path", { d: "M10 14 21 3" }],
+    ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]
+  ]
+];
+
 // node_modules/lucide/dist/esm/icons/globe.js
 var Globe = [
   "svg",
@@ -504,6 +505,17 @@ var Languages = [
     ["path", { d: "M7 2h1" }],
     ["path", { d: "m22 22-5-10-5 10" }],
     ["path", { d: "M14 18h6" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/lock-keyhole.js
+var LockKeyhole = [
+  "svg",
+  defaultAttributes,
+  [
+    ["circle", { cx: "12", cy: "16", r: "1" }],
+    ["rect", { x: "3", y: "10", width: "18", height: "12", rx: "2" }],
+    ["path", { d: "M7 10V7a5 5 0 0 1 10 0v3" }]
   ]
 ];
 
@@ -827,7 +839,7 @@ var date = (x) => (/* @__PURE__ */ new Date(x + "T00:00:00+07:00")).toLocaleDate
   timeZone: "Asia/Vientiane",
   dateStyle: "medium"
 });
-var symbols = { Scan, ScanLine, Search, ChevronLeft, Settings, House, Users, ChartColumn, Languages, CheckCircle: CircleCheckBig, Clock, RefreshCw, Camera, Calendar, Download, Check, Plus, Pencil, Trash2, Upload, QrCode, ChevronRight, Sheet, Image, Copy, Zap, X, TriangleAlert, CloudOff, Share2, Printer, AlertCircle: CircleAlert, LogOut, Tickets, Globe, ArrowRight, ShieldCheck, MapPin, ChevronDown, UserPlus };
+var symbols = { Scan, ScanLine, Search, ChevronLeft, Settings, House, Users, ChartColumn, Languages, CheckCircle: CircleCheckBig, Clock, RefreshCw, Camera, Calendar, Download, Check, Plus, Pencil, Trash2, Upload, QrCode, ChevronRight, Sheet, Image, Copy, Zap, X, TriangleAlert, CloudOff, Share2, Printer, AlertCircle: CircleAlert, LogOut, Tickets, Globe, LockKeyhole, ExternalLink, ShieldCheck, MapPin, ChevronDown, UserPlus };
 function draw() {
   for (const target of document.querySelectorAll("i[data-lucide]")) {
     const id = target.dataset.lucide.replace(/(^|-)(.)/g, (_, prefix, c) => c.toUpperCase());
@@ -1338,7 +1350,7 @@ async function preview(file) {
   draw();
 }
 function settings() {
-  return sync() + "<section>" + langBtn() + btn("events", titles().events, "calendar") + btn("refresh", t("ໂຫຼດໃໝ່", "Refresh"), "refresh-cw", "") + btn("disconnect", t("ຕັດການເຊື່ອມຕໍ່", "Disconnect"), "log-out", "clear") + "</section>";
+  return sync() + "<section>" + langBtn() + btn("events", titles().events, "calendar") + btn("refresh", t("ໂຫຼດໃໝ່", "Refresh"), "refresh-cw", "") + btn("disconnect", t("ອອກຈາກລະບົບ", "Log out"), "log-out", "clear") + "</section>";
 }
 function modal(html) {
   dialog.innerHTML = "<form>" + html + btn("cancel", t("ຍົກເລີກ", "Cancel"), "", "clear") + "</form>";
@@ -1483,6 +1495,12 @@ async function act(action) {
       lang = lang === "lo" ? "en" : "lo";
       return go(page);
     case "disconnect":
+      clearTimeout(timer);
+      ++generation;
+      stopCamera();
+      user = null;
+      nav.hidden = true;
+      main.replaceChildren();
       disconnect();
       return location.reload();
     case "scan-stats": {
@@ -1722,15 +1740,16 @@ var notice = document.querySelector("#notice");
 var locale = $("#locale");
 var labels = [
   ["#locale span", "English", "ພາສາລາວ"],
-  ["#greeting", $("#greeting").textContent, "Welcome back"],
-  ["#intro", $("#intro").textContent, "Sign in with the organizer’s Google account to manage guests and scan QR passes."],
-  ["#join span", $("#join span").textContent, "Connect to Google Sheets"],
-  ["#alternate", alternate.textContent, "Sign in with Google in a new window"],
+  ["#greeting", $("#greeting").textContent, "Log in"],
+  ["#intro", $("#intro").textContent, "Use the event organizer’s Google account to access Event Hub."],
+  ["#join span", $("#join span").textContent, "Sign in with Google"],
+  ["#alternate span", $("#alternate span").textContent, "Sign in in a new window"],
   [".sign-in small span", $(".sign-in small span").textContent, "Administrator access only"]
 ];
 locale.onclick = () => {
   lang = lang === "lo" ? "en" : "lo";
   document.documentElement.lang = lang;
+  document.title = t("ເຂົ້າສູ່ລະບົບ", "Log in") + " · Event Hub";
   for (const [selector, lo, en] of labels) $(selector).textContent = t(lo, en);
 };
 window.addEventListener("sheets-wait", ({ detail }) => {
@@ -1744,7 +1763,11 @@ async function enter(popup) {
   try {
     await connect(popup);
     notice.textContent = t("ກຳລັງໂຫຼດຂໍ້ມູນງານ…", "Loading events…");
-    user = await startSession();
+    const profile = await startSession();
+    if (!["admin", "staff"].includes(profile?.role) || typeof profile.name !== "string")
+      throw Error("FORBIDDEN");
+    user = profile;
+    document.title = "Event Hub";
     admin = user.role === "admin";
     await go("home");
   } catch (err) {
@@ -1752,7 +1775,8 @@ async function enter(popup) {
     notice.dataset.error = "true";
     notice.textContent = {
       BUSY_RETRY: "Google Sheets ຍັງບໍ່ຫວ່າງ. ກະລຸນາປິດແຖບ Event Hub ທີ່ບໍ່ໄດ້ໃຊ້ ແລ້ວລອງໃໝ່.",
-      NO_LINK: "ຍັງເຊື່ອມຕໍ່ບໍ່ໄດ້. ກວດວ່າ Apps Script ໃຊ້ EH4 ແລ້ວ ຫຼື ລອງເຂົ້າບັນຊີ Google ໃນໜ້າຕ່າງໃໝ່.",
+      NO_LINK: "ຍັງຢືນຢັນບັນຊີບໍ່ໄດ້. ລອງເຂົ້າບັນຊີ Google ໃນໜ້າຕ່າງໃໝ່.",
+      CLOSED: "ປິດໜ້າຕ່າງກ່ອນຢືນຢັນບັນຊີ. ກະລຸນາລອງໃໝ່.",
       BLOCKED: "ກະລຸນາອະນຸຍາດໃຫ້ເວັບນີ້ເປີດໜ້າຕ່າງໃໝ່ ແລ້ວລອງອີກຄັ້ງ.",
       FORBIDDEN: "ກະລຸນາໃຊ້ບັນຊີ Google ຂອງ Admin.",
       SCHEMA: "ກະລຸນາກວດຫົວຖັນໃນ Google Sheets."
@@ -1760,16 +1784,16 @@ async function enter(popup) {
     if (lang === "en") notice.textContent = {
       BUSY_RETRY: "Google Sheets is busy. Close other Event Hub tabs and try again.",
       NO_LINK: "Unable to connect. Try signing in through a new window.",
+      CLOSED: "The sign-in window was closed. Try again.",
       BLOCKED: "Allow pop-ups for this site and try again.",
       FORBIDDEN: "Sign in with the administrator’s Google account.",
       SCHEMA: "Check the column headers in Google Sheets."
     }[err.message] || "Unable to load the data. Try again.";
-    alternate.hidden = err.message === "BUSY_RETRY";
     locale.disabled = alternate.disabled = join.disabled = false;
   }
 }
 if (window.top === window) {
-  join.disabled = false;
+  join.disabled = alternate.disabled = false;
   join.onclick = () => enter(false);
   alternate.onclick = () => enter(true);
 } else {
@@ -1780,7 +1804,6 @@ draw();
 
 lucide/dist/esm/createElement.js:
 lucide/dist/esm/defaultAttributes.js:
-lucide/dist/esm/icons/arrow-right.js:
 lucide/dist/esm/icons/calendar.js:
 lucide/dist/esm/icons/camera.js:
 lucide/dist/esm/icons/chart-column.js:
@@ -1794,10 +1817,12 @@ lucide/dist/esm/icons/clock.js:
 lucide/dist/esm/icons/cloud-off.js:
 lucide/dist/esm/icons/copy.js:
 lucide/dist/esm/icons/download.js:
+lucide/dist/esm/icons/external-link.js:
 lucide/dist/esm/icons/globe.js:
 lucide/dist/esm/icons/house.js:
 lucide/dist/esm/icons/image.js:
 lucide/dist/esm/icons/languages.js:
+lucide/dist/esm/icons/lock-keyhole.js:
 lucide/dist/esm/icons/log-out.js:
 lucide/dist/esm/icons/map-pin.js:
 lucide/dist/esm/icons/pencil.js:

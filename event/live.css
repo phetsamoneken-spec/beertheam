@@ -224,14 +224,22 @@ body:has(.entry) {
   box-shadow: 0 6px 18px #4437da29;
 }
 #join svg:first-child {
-  width: 31px;
-  height: 31px;
+  width: 32px;
+  height: 32px;
   background: white;
-  border-radius: 8px;
-  padding: 4px;
+  border-radius: 50%;
+  padding: 6px;
 }
-#join svg:last-child {
-  margin-left: auto;
+#alternate {
+  justify-self: center;
+  color: var(--blue);
+  font-size: 13px;
+  min-height: 42px;
+  padding: 8px 10px;
+}
+#alternate svg {
+  height: 15px;
+  width: 15px;
 }
 .sign-in small {
   display: flex;
@@ -239,7 +247,8 @@ body:has(.entry) {
   justify-content: center;
   gap: 6px;
   font-size: 13px;
-  margin-top: 5px;
+  border-top: 1px solid var(--edge);
+  padding-top: 19px;
 }
 #notice:empty {
   display: none;
