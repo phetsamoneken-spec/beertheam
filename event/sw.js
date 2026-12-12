@@ -1,4 +1,4 @@
-const cache = "event-hub-pages-v2";
+const cache = "event-hub-pages-v3";
 const shell = [
   "/",
   "/index.html",

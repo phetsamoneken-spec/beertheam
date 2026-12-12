@@ -139,11 +139,11 @@ var HashMD = class {
     if (len % 4)
       throw new Error("_sha2: outputLen must be aligned to 32bit");
     const outLen = len / 4;
-    const state2 = this.get();
-    if (outLen > state2.length)
+    const state = this.get();
+    if (outLen > state.length)
       throw new Error("_sha2: outputLen bigger than state");
     for (let i = 0; i < outLen; i++)
-      oview.setUint32(4 * i, state2[i], isLE);
+      oview.setUint32(4 * i, state[i], isLE);
   }
   digest() {
     const { buffer, outputLen } = this;
@@ -790,32 +790,32 @@ function execute(db, q, io) {
       );
       return { count: Number(batch2.row_count) };
     }
-    const valid = [], errors = [];
+    const valid2 = [], errors = [];
     p.rows.forEach((row2, i) => {
       try {
         const v = guestFields(row2);
         need(!codes.has(v.guest_code), "DUPLICATE");
         codes.add(v.guest_code);
-        valid.push(make(v));
+        valid2.push(make(v));
       } catch (err) {
         errors.push({ row: i + 2, error: err.message });
       }
     });
     if (a === "guests.importCommit") {
-      need(valid.length);
-      io.put("Guests", valid);
+      need(valid2.length);
+      io.put("Guests", valid2);
       save2("ImportBatches", {
         batch_id: fingerprint,
         event_id: p.eventId,
         actor_id: actor,
         request_id: id,
         state: "confirmed",
-        row_count: valid.length,
+        row_count: valid2.length,
         created_at: now
       });
       audit(id);
     }
-    return { count: valid.length, errors };
+    return { count: valid2.length, errors };
   }
   need(guest || a === "guests.create");
   let row = guest;
@@ -916,24 +916,199 @@ function fixture() {
   return { db, io, run: (q) => execute(db, q, io) };
 }
 
+// scripts/pages-store.js
+var connection;
+function openStore() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open("beertheam-event-demo", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("events");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(Error("DEMO_STORAGE"));
+  });
+}
+async function transaction(run2) {
+  const db = await (connection ??= openStore());
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("events", "readwrite");
+    const store = tx.objectStore("events");
+    const request = store.get("demo");
+    let answer;
+    request.onsuccess = () => {
+      try {
+        const record = request.result || { scanners: {} };
+        const result2 = run2(record);
+        answer = result2.data;
+        if (result2.clear) store.clear();
+        else if (result2.write || !request.result) store.put(record, "demo");
+      } catch (e) {
+        reject(e);
+        tx.abort();
+      }
+    };
+    tx.onabort = () => reject(Error("DEMO_STORAGE"));
+    tx.oncomplete = () => resolve(answer);
+  });
+}
+var uuid = /^[a-f0-9-]{36}$/;
+var valid = (condition) => {
+  if (!condition) throw Error("BAD_SETUP");
+};
+var validText = (v, optional = false) => typeof v === "string" && v.length <= 150 && (optional || v.trim()) && !/[\x00-\x1f]/.test(v);
+var validTime = (v) => typeof v === "string" && v.length <= 30 && Number.isFinite(Date.parse(v));
+function pack(db, id) {
+  const event2 = db.Events.find((e) => e.event_id === id);
+  if (!event2 || event2.status !== "open") throw Error("EVENT_CLOSED");
+  const arrived2 = new Map(
+    db.Attendance.filter(
+      (a) => a.event_id === id && a.state === "confirmed"
+    ).map((a) => [a.guest_id, a.checked_in_at])
+  );
+  const rows2 = db.Guests.filter(
+    (g) => g.event_id === id && g.status === "active" && g.qr_token_hash
+  ).map((g) => [
+    g.guest_id,
+    g.full_name,
+    g.guest_code,
+    g.store_code || "",
+    g.qr_token_hash,
+    arrived2.get(g.guest_id) || ""
+  ]);
+  if (!rows2.length && !event2.transferId) throw Error("NO_PASSES");
+  event2.transferId ??= crypto.randomUUID();
+  event2.revision = (event2.revision || 0) + 1;
+  const packet = [
+    event2.transferId,
+    event2.revision,
+    event2.name,
+    event2.event_date,
+    event2.starts_at,
+    event2.ends_at,
+    rows2
+  ];
+  const encoded = new TextEncoder().encode(JSON.stringify(packet));
+  if (encoded.length > 4e6 || rows2.length > 5e3)
+    throw Error("FILE_LIMIT");
+  let binary = "";
+  for (let i = 0; i < encoded.length; i += 8192)
+    binary += String.fromCharCode(...encoded.subarray(i, i + 8192));
+  return { code: "EHSET1:" + btoa(binary), count: rows2.length };
+}
+function unpack(code) {
+  valid(
+    typeof code === "string" && code.startsWith("EHSET1:") && code.length < 55e5
+  );
+  let packet;
+  try {
+    const bytes = Uint8Array.from(atob(code.slice(7)), (c) => c.charCodeAt(0));
+    packet = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes)
+    );
+  } catch {
+    throw Error("BAD_SETUP");
+  }
+  valid(Array.isArray(packet) && packet.length === 7);
+  const [id, revision, name, day, start, end, rows2] = packet;
+  valid(
+    typeof id === "string" && uuid.test(id) && Number.isSafeInteger(revision) && revision > 0
+  );
+  valid(
+    validText(name) && validTime(day) && /^\d{4}-\d\d-\d\d$/.test(day) && validTime(start) && validTime(end) && Date.parse(start) < Date.parse(end)
+  );
+  valid(Array.isArray(rows2) && rows2.length <= 5e3);
+  const ids = /* @__PURE__ */ new Set(), hashes = /* @__PURE__ */ new Set(), codes = /* @__PURE__ */ new Set();
+  for (const row of rows2) {
+    valid(Array.isArray(row) && row.length === 6);
+    const [gid, guest, guestCode, store, hash, time2] = row;
+    valid(
+      typeof gid === "string" && /^(?:g\d{1,4}|[a-f0-9-]{36})$/.test(gid) && !ids.has(gid)
+    );
+    valid(
+      validText(guest) && validText(guestCode) && !codes.has(guestCode) && validText(store, true)
+    );
+    valid(
+      typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash) && !hashes.has(hash) && (time2 === "" || validTime(time2))
+    );
+    ids.add(gid);
+    hashes.add(hash);
+    codes.add(guestCode);
+  }
+  return { id, revision, name, day, start, end, rows: rows2 };
+}
+function receive(record, code, commit) {
+  const { id, revision, name, day, start, end, rows: rows2 } = unpack(code);
+  const current = record.scanners[id];
+  if (current && revision < current.revision) throw Error("STALE_SETUP");
+  if (record.main.Events.some((e) => e.transferId === id))
+    throw Error("OWN_SETUP");
+  const info = { id, name, count: rows2.length, revision, day };
+  if (!commit) return info;
+  const event2 = {
+    event_id: id,
+    name,
+    event_date: day,
+    venue: "Demo",
+    starts_at: start,
+    ends_at: end,
+    status: "open"
+  };
+  const attendance = current?.attendance || [];
+  const seen = new Set(attendance.map((a) => a.guest_id));
+  const guests2 = rows2.map(
+    ([guest_id, full_name, guest_code, store_code, qr_token_hash, time2]) => {
+      if (time2 && !seen.has(guest_id))
+        attendance.push({
+          attendance_id: crypto.randomUUID(),
+          event_id: id,
+          guest_id,
+          checked_in_at: time2,
+          gate_id: "Demo",
+          state: "confirmed"
+        });
+      return {
+        event_id: id,
+        guest_id,
+        full_name,
+        guest_code,
+        store_code,
+        qr_token_hash,
+        department: "Demo",
+        status: "active"
+      };
+    }
+  );
+  record.scanners[id] = { revision, event: event2, guests: guests2, attendance };
+  record.active = id;
+  return info;
+}
+
 // scripts/pages-api.js
 var digest = (value) => bytesToHex(sha256(new TextEncoder().encode(value)));
-var state = fixture();
+var seed = fixture();
 var subject;
+var scanner;
+var reads = /* @__PURE__ */ new Set([
+  "events.list",
+  "settings.get",
+  "users.list",
+  "guests.list",
+  "guests.deletePreview",
+  "guests.importPreview",
+  "dashboard.get",
+  "attendance.list",
+  "auth.me",
+  "demo.preview"
+]);
 async function api(action, p = {}, id = crypto.randomUUID()) {
-  if (action === "config") return { demo: true };
+  if (action === "config") return { demo: true, portable: true };
   if (action === "auth.logout") {
-    subject = null;
+    subject = scanner = null;
     return {};
   }
-  if (action === "auth.login") {
-    if (!["demo-admin", "demo-staff"].includes(p.account))
-      throw Error("FORBIDDEN");
-    subject = p.account;
-    action = "auth.me";
-    p = {};
-  }
-  if (!subject) throw Error("SESSION_EXPIRED");
+  const login2 = action === "auth.login";
+  if (login2 && !["demo-admin", "demo-staff"].includes(p.account))
+    throw Error("FORBIDDEN");
+  const actor = login2 ? p.account : subject;
+  if (!actor) throw Error("SESSION_EXPIRED");
   let hash, token;
   if (action === "attendance.checkIn") {
     if (!/^EH1:[\w-]{43}$/.test(p.token)) throw Error("INVALID_QR");
@@ -946,8 +1121,69 @@ async function api(action, p = {}, id = crypto.randomUUID()) {
     token = "EH1:" + btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
     hash = digest(token);
   }
-  const data = state.run({ action, p, subject, id, hash });
-  return structuredClone(token ? { ...data, token } : data);
+  const answer = await transaction((record) => {
+    record.main ??= structuredClone(seed.db);
+    const selected2 = login2 ? actor === "demo-staff" && record.active : scanner;
+    const remote = record.scanners[selected2];
+    if (action === "demo.clear" && actor === "demo-admin")
+      return { clear: true };
+    if (action === "demo.pack" && actor === "demo-admin")
+      return { data: pack(record.main, p.eventId), write: true };
+    if (action === "demo.preview" || action === "demo.receive") {
+      const commit = action === "demo.receive";
+      return { data: receive(record, p.code, commit), write: commit };
+    }
+    if (action === "demo.detach" && actor === "demo-staff") {
+      delete record.active;
+      return { write: true };
+    }
+    if (selected2 && !remote) throw Error("SESSION_EXPIRED");
+    const state = fixture();
+    if (remote) {
+      state.db.Events = [remote.event];
+      state.db.Guests = remote.guests;
+      state.db.Attendance = remote.attendance;
+      state.db.EventAccess = [
+        {
+          event_id: selected2,
+          user_id: "staff",
+          gate_id: "Gate 01",
+          status: "active"
+        }
+      ];
+    } else Object.assign(state.db, record.main);
+    const a = login2 ? "auth.me" : action;
+    let data;
+    try {
+      data = state.run({
+        action: a,
+        p: login2 ? {} : p,
+        subject: actor,
+        id,
+        hash
+      });
+    } catch (e) {
+      if (e.message === "INVALID_QR" && hash) throw Error("PASS_MISSING");
+      throw e;
+    }
+    if (!remote) record.main = state.db;
+    if (login2) data.scanner = selected2 || null;
+    return {
+      data: structuredClone(token ? { ...data, token } : data),
+      write: !reads.has(a)
+    };
+  });
+  if (login2) {
+    subject = actor;
+    scanner = answer.scanner;
+  }
+  if (action === "demo.receive") {
+    subject = "demo-staff";
+    scanner = answer.id;
+  }
+  if (action === "demo.detach" || action === "demo.clear")
+    subject = scanner = null;
+  return answer;
 }
 
 // public/pass.js
@@ -1167,10 +1403,12 @@ var serial = 0;
 var on = false;
 var canvas = document.createElement("canvas");
 var ctx = canvas.getContext("2d", { willReadFrequently: true });
-function decode(image, w, h) {
-  const scale = Math.min(1, 1200 / Math.max(w, h));
+function decode(image, w, h, limit = 1200) {
+  const scale = Math.min(1, limit / Math.max(w, h));
   canvas.width = w * scale;
   canvas.height = h * scale;
+  ctx.fillStyle = "white";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   return jsQR(
     ctx.getImageData(0, 0, canvas.width, canvas.height).data,
@@ -1181,7 +1419,9 @@ function decode(image, w, h) {
 async function readImage(file) {
   const image = await createImageBitmap(file);
   try {
-    return decode(image, image.width, image.height);
+    const token = decode(image, image.width, image.height);
+    if (token || Math.max(image.width, image.height) <= 1200) return token;
+    return decode(image, image.width, image.height, 2e3);
   } finally {
     image.close();
   }
@@ -1213,7 +1453,7 @@ async function startCamera(video, submit2) {
   if (id !== serial) return;
   if (s.getVideoTracks()[0].getCapabilities?.().torch)
     document.querySelector("#torch").hidden = false;
-  let detector, last = 0;
+  let lastFallback = 0, detector, last = 0;
   try {
     if ((await BarcodeDetector.getSupportedFormats()).includes("qr_code"))
       detector = new BarcodeDetector({ formats: ["qr_code"] });
@@ -1224,7 +1464,16 @@ async function startCamera(video, submit2) {
     if (now - last > 180 && video.readyState >= 2) {
       last = now;
       try {
-        const token = detector ? (await detector.detect(video))[0]?.rawValue : decode(video, video.videoWidth, video.videoHeight);
+        let token;
+        if (detector) {
+          const results = await detector.detect(video);
+          if (id !== serial) return;
+          token = results.find((r) => /^EH(1|SET1):/.test(r.rawValue))?.rawValue || results[0]?.rawValue;
+        }
+        if (!token && (!detector || now - lastFallback > 500)) {
+          lastFallback = now;
+          token = decode(video, video.videoWidth, video.videoHeight);
+        }
         if (token && id === serial) {
           stopCamera();
           submit2(token);
@@ -1290,6 +1539,21 @@ var status = (s) => ({
 })[s];
 var msg = (c) => ({
   FORBIDDEN: t("\u0E9A\u0ECD\u0EC8\u0EA1\u0EB5\u0EAA\u0EB4\u0E94\u0EC0\u0E82\u0EBB\u0EC9\u0EB2", "Access denied"),
+  PASS_MISSING: t("\u0E9A\u0ECD\u0EC8\u0E9E\u0EBB\u0E9A\u0E9A\u0EB1\u0E94\u0EC3\u0E99\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0E99\u0EB5\u0EC9", "Pass not on this device"),
+  BAD_SETUP: t("\u0E82\u0ECD\u0EC9\u0EA1\u0EB9\u0E99\u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2\u0E9A\u0ECD\u0EC8\u0E96\u0EB7\u0E81\u0E95\u0EC9\u0EAD\u0E87", "Invalid scanner setup"),
+  STALE_SETUP: t(
+    "\u0E8A\u0EB8\u0E94\u0E99\u0EB5\u0EC9\u0EC0\u0E81\u0EBB\u0EC8\u0EB2\u0EC1\u0EA5\u0EC9\u0EA7. \u0E82\u0ECD\u0E8A\u0EB8\u0E94\u0EA5\u0EC8\u0EB2\u0EAA\u0EB8\u0E94\u0E88\u0EB2\u0E81\u0E9C\u0EB9\u0EC9\u0EAD\u0EAD\u0E81\u0E9A\u0EB1\u0E94",
+    "Outdated list. Request the latest scanner setup."
+  ),
+  OWN_SETUP: t(
+    "\u0E9A\u0EB1\u0E94\u0EA2\u0EB9\u0EC8\u0EC3\u0E99\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0E99\u0EB5\u0EC9\u0EC1\u0EA5\u0EC9\u0EA7. \u0EC3\u0EAB\u0EC9\u0EAD\u0EB5\u0E81\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0EAA\u0EB0\u0EC1\u0E81\u0E99 QR \u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2",
+    "Already on this device. Scan the setup QR on the other device."
+  ),
+  DEMO_STORAGE: t(
+    "\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81\u0E9A\u0ECD\u0EC8\u0EC4\u0E94\u0EC9. \u0E81\u0EA7\u0E94\u0E9E\u0EB7\u0EC9\u0E99\u0E97\u0EB5\u0EC8 \u0EC1\u0EA5\u0EB0 \u0EAA\u0EB4\u0E94\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81\u0E82\u0EAD\u0E87\u0E9A\u0EA3\u0EB2\u0EA7\u0EC0\u0E8A\u0EB5",
+    "Cannot save. Check storage space and browser permissions."
+  ),
+  NO_PASSES: t("\u0EAD\u0EAD\u0E81\u0E9A\u0EB1\u0E94 QR \u0EC3\u0EAB\u0EC9\u0EC1\u0E82\u0E81\u0E81\u0EC8\u0EAD\u0E99\u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2", "Issue a guest pass first."),
   INVALID_QR: t("QR \u0E9A\u0ECD\u0EC8\u0E96\u0EB7\u0E81\u0E95\u0EC9\u0EAD\u0E87", "Invalid QR code"),
   EVENT_CLOSED: t("\u0E87\u0EB2\u0E99\u0E9B\u0EB4\u0E94\u0EC1\u0EA5\u0EC9\u0EA7", "Event closed or outside check-in hours"),
   LIST_CHANGED: t(
@@ -1373,7 +1637,7 @@ function navigation() {
 var langBtn = () => btn("language", t("English", "\u0E9E\u0EB2\u0EAA\u0EB2\u0EA5\u0EB2\u0EA7"), "languages", "clear");
 function login() {
   main.className = "login";
-  main.innerHTML = `<div class="center stack"><img src="192.png" alt=""><h1>Event Hub.</h1><p>${t("\u0EA5\u0EB0\u0E9A\u0EBB\u0E9A\u0EA5\u0EBB\u0E87\u0E97\u0EB0\u0E9A\u0EBD\u0E99\u0EC0\u0E82\u0EBB\u0EC9\u0EB2\u0EAE\u0EC8\u0EA7\u0EA1\u0E87\u0EB2\u0E99", "Event attendance management")}</p></div><section><h2>${t("\u0E8D\u0EB4\u0E99\u0E94\u0EB5\u0E95\u0EC9\u0EAD\u0E99\u0EAE\u0EB1\u0E9A", "Welcome back")}</h2><p>${t("\u0EC3\u0E8A\u0EC9\u0E9A\u0EB1\u0E99\u0E8A\u0EB5\u0E97\u0EB5\u0EC8\u0EC4\u0E94\u0EC9\u0EAE\u0EB1\u0E9A\u0EAA\u0EB4\u0E94", "Sign in with your assigned account.")}</p>${config.demo ? btn("demo-admin", t("\u0EC0\u0E82\u0EBB\u0EC9\u0EB2\u0EAA\u0EB9\u0EC8\u0EA5\u0EB0\u0E9A\u0EBB\u0E9A \xB7 Demo", "Continue as Ken \xB7 Demo"), "lock") + btn("demo-staff", t("\u0E9E\u0EB0\u0E99\u0EB1\u0E81\u0E87\u0EB2\u0E99 \xB7 Demo", "Preview Staff mode \xB7 Demo"), "scan-line", "") : '<div id="google"></div>'}<small>${t("\u0EC3\u0E8A\u0EC9\u0E82\u0ECD\u0EC9\u0EA1\u0EB9\u0E99\u0E97\u0EBB\u0E94\u0EA5\u0EAD\u0E87 \u0EC1\u0EA5\u0EB0 \u0EAA\u0EB0\u0EC1\u0E81\u0E99\u0EC3\u0E99\u0EC1\u0E97\u0EB1\u0E9A\u0E94\u0EBD\u0EA7\u0E81\u0EB1\u0E99\u0EC0\u0E97\u0EBB\u0EC8\u0EB2\u0E99\u0EB1\u0EC9\u0E99.", "Demo only. Use sample guests and scan in this same tab.")}</small></section><div class="center stack">${langBtn()}</div>`;
+  main.innerHTML = `<div class="center stack"><img src="192.png" alt=""><h1>Event Hub.</h1><p>${t("\u0EA5\u0EB0\u0E9A\u0EBB\u0E9A\u0EA5\u0EBB\u0E87\u0E97\u0EB0\u0E9A\u0EBD\u0E99\u0EC0\u0E82\u0EBB\u0EC9\u0EB2\u0EAE\u0EC8\u0EA7\u0EA1\u0E87\u0EB2\u0E99", "Event attendance management")}</p></div><section><h2>${t("\u0E8D\u0EB4\u0E99\u0E94\u0EB5\u0E95\u0EC9\u0EAD\u0E99\u0EAE\u0EB1\u0E9A", "Welcome back")}</h2><p>${t("\u0EC3\u0E8A\u0EC9\u0E9A\u0EB1\u0E99\u0E8A\u0EB5\u0E97\u0EB5\u0EC8\u0EC4\u0E94\u0EC9\u0EAE\u0EB1\u0E9A\u0EAA\u0EB4\u0E94", "Sign in with your assigned account.")}</p>${config.demo ? btn("demo-admin", t("\u0EC0\u0E82\u0EBB\u0EC9\u0EB2\u0EAA\u0EB9\u0EC8\u0EA5\u0EB0\u0E9A\u0EBB\u0E9A \xB7 Demo", "Continue as Ken \xB7 Demo"), "lock") + btn("demo-staff", t("\u0E9E\u0EB0\u0E99\u0EB1\u0E81\u0E87\u0EB2\u0E99 \xB7 Demo", "Preview Staff mode \xB7 Demo"), "scan-line", "") : '<div id="google"></div>'}<small>${t("\u0EC3\u0E8A\u0EC9\u0E82\u0ECD\u0EC9\u0EA1\u0EB9\u0E99\u0E97\u0EBB\u0E94\u0EA5\u0EAD\u0E87. \u0E96\u0EC9\u0EB2\u0EC3\u0E8A\u0EC9\u0EAD\u0EB5\u0E81\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87 \u0EC3\u0EAB\u0EC9\u0EAA\u0EBB\u0EC8\u0E87\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0E9A\u0EB1\u0E94\u0EC4\u0E9B\u0E81\u0EC8\u0EAD\u0E99.", "Sample data stays in this browser. For a second device, transfer the scanner list first.")}</small></section><div class="center stack">${langBtn()}</div>`;
   if (!config.demo) {
     let init = function() {
       if (!$("#google")) return;
@@ -1554,11 +1818,11 @@ function filePicker(id) {
 async function processFile(input2, file) {
   if (!file || input2.disabled) return;
   const picker = input2.closest(".file-picker");
-  const state2 = picker.querySelector(".file-state");
+  const state = picker.querySelector(".file-state");
   const photo = input2.id === "photo";
   input2.disabled = true;
   picker.dataset.state = "loading";
-  state2.textContent = photo ? t("\u0E81\u0EB3\u0EA5\u0EB1\u0E87\u0EAD\u0EC8\u0EB2\u0E99 QR\u2026", "Reading QR\u2026") : t("\u0E81\u0EB3\u0EA5\u0EB1\u0E87\u0E81\u0EA7\u0E94\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u2026", "Checking guests\u2026");
+  state.textContent = photo ? t("\u0E81\u0EB3\u0EA5\u0EB1\u0E87\u0EAD\u0EC8\u0EB2\u0E99 QR\u2026", "Reading QR\u2026") : t("\u0E81\u0EB3\u0EA5\u0EB1\u0E87\u0E81\u0EA7\u0E94\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u2026", "Checking guests\u2026");
   try {
     if (photo) {
       if (!file.type.startsWith("image/")) throw Error("BAD_IMAGE");
@@ -1566,13 +1830,14 @@ async function processFile(input2, file) {
       const token = await readImage(file).catch(() => {
         throw Error("BAD_IMAGE");
       });
-      if (input2.isConnected) await check({ token: token || "" });
+      if (!token) throw Error("NO_QR");
+      if (input2.isConnected) await scanToken(token);
       return;
     }
     await preview(file);
     if (!input2.isConnected) return;
     picker.dataset.state = "ready";
-    state2.textContent = file.name + " \xB7 " + Math.max(1, Math.ceil(file.size / 1024)) + " KB";
+    state.textContent = file.name + " \xB7 " + Math.max(1, Math.ceil(file.size / 1024)) + " KB";
     picker.querySelector(".file-action span").textContent = t(
       "\u0E9B\u0EC8\u0EBD\u0E99\u0EC4\u0E9F\u0EA5\u0ECC",
       "Change file"
@@ -1580,12 +1845,12 @@ async function processFile(input2, file) {
   } catch (err) {
     if (!input2.isConnected) return;
     picker.dataset.state = "error";
-    state2.textContent = file.name;
+    state.textContent = file.name;
     const message = photo ? t(
       "\u0EAD\u0EC8\u0EB2\u0E99\u0EAE\u0EB9\u0E9A\u0E9A\u0ECD\u0EC8\u0EC4\u0E94\u0EC9 \u0E81\u0EB0\u0EA5\u0EB8\u0E99\u0EB2\u0EC0\u0EA5\u0EB7\u0EAD\u0E81\u0EAE\u0EB9\u0E9A QR \u0EC3\u0EDD\u0EC8",
       "Cannot open this image. Choose another QR image."
     ) : msg(err.message);
-    if (photo) state2.textContent = message;
+    if (photo) state.textContent = message;
     else
       $("#preview").innerHTML = `<section class="red">${esc(message)}</section>`;
     picker.querySelector(".file-action span").textContent = t(
@@ -1620,15 +1885,71 @@ for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
     picker.classList.toggle("dragging", !input2.disabled);
   });
 }
-function scanner() {
-  return sync() + `<section class="camera"><div class="line">${t("\u0E81\u0EC9\u0EAD\u0E87", "Camera preview")}<div id="torch" hidden>${btn("torch", "Torch", "zap", "lime")}</div></div><div class="frame"><video muted playsinline></video>${icon("scan")}</div><span id="permission"></span>${btn("camera", t("\u0EC0\u0E9B\u0EB5\u0E94\u0E81\u0EC9\u0EAD\u0E87", "Start camera"), "camera", "lime")}</section>
+var setupCode;
+var setupButton = () => config.portable && admin ? btn(
+  "prepare-scanner",
+  t("\u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0EAA\u0EB0\u0EC1\u0E81\u0E99", "Set up another scanner"),
+  "smartphone",
+  ""
+) : "";
+async function showSetup() {
+  stopCamera();
+  const current = generation;
+  const { code, count } = await api("demo.pack", eid());
+  if (current !== generation) return;
+  let image = "";
+  if (code.length <= 1100) {
+    const qr = qrcode(0, "M");
+    qr.addData(code);
+    qr.make();
+    image = `<img class="setup-qr" src="${qr.createDataURL(6, 24)}" alt="${t("QR \u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2", "Scanner setup QR")}">`;
+  }
+  setupCode = code;
+  modal(`<h2>${t("\u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0EAA\u0EB0\u0EC1\u0E81\u0E99", "Set up another scanner")}</h2><b>${esc(event.name)} \xB7 ${count} ${t("\u0E9A\u0EB1\u0E94", "passes")}</b>
+  <p>${image ? t("\u0EC3\u0E8A\u0EC9\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0E97\u0EB5 2 \u0EC0\u0E82\u0EBB\u0EC9\u0EB2 \u0EAA\u0EB0\u0EC1\u0E81\u0E99 \u2192 \u0EC0\u0E9B\u0EB5\u0E94\u0E81\u0EC9\u0EAD\u0E87 \u0EC1\u0EA5\u0EC9\u0EA7\u0EAA\u0EB0\u0EC1\u0E81\u0E99 QR \u0E99\u0EB5\u0EC9\u0E81\u0EC8\u0EAD\u0E99\u0EAA\u0EB0\u0EC1\u0E81\u0E99\u0E9A\u0EB1\u0E94\u0EC1\u0E82\u0E81.", "On device 2, open Scan \u2192 Start camera. Scan this setup QR before guest passes.") : t("\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0E8D\u0EB2\u0EA7\u0EC0\u0E81\u0EB5\u0E99 QR. \u0EAA\u0EBB\u0EC8\u0E87\u0EC4\u0E9F\u0EA5\u0ECC\u0EC3\u0EAB\u0EC9\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0E97\u0EB5 2 \u0EC1\u0EA5\u0EC9\u0EA7\u0EC0\u0EA5\u0EB7\u0EAD\u0E81 \u0EAA\u0EB0\u0EC1\u0E81\u0E99 \u2192 \u0EAE\u0EB1\u0E9A\u0EC4\u0E9F\u0EA5\u0ECC\u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2.", "Too many details for one QR. Transfer the file to device 2 and use Scan \u2192 Load setup file.")}</p>
+  ${image}
+  <small>${t("\u0EA1\u0EB5\u0E8A\u0EB7\u0EC8\u0EC1\u0E82\u0E81 \u0EC3\u0EAB\u0EC9\u0EAA\u0EB0\u0EC0\u0E9E\u0EB2\u0EB0\u0E9E\u0EB0\u0E99\u0EB1\u0E81\u0E87\u0EB2\u0E99. \u0EAA\u0EBB\u0EC8\u0E87\u0E84\u0EB7\u0E99\u0EAB\u0EBC\u0EB1\u0E87\u0EC0\u0E9E\u0EB5\u0EC8\u0EA1, \u0EAD\u0EAD\u0E81\u0EC3\u0EDD\u0EC8 \u0EAB\u0EBC\u0EB7 \u0EA5\u0EBB\u0E9A\u0E9A\u0EB1\u0E94. \u0E8D\u0EAD\u0E94\u0EC0\u0E8A\u0EB1\u0E81\u0EAD\u0EB4\u0E99\u0EA2\u0EB9\u0EC8\u0EC3\u0E99\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0EAA\u0EB0\u0EC1\u0E81\u0E99\u0EC0\u0E97\u0EBB\u0EC8\u0EB2\u0E99\u0EB1\u0EC9\u0E99.", "Staff only. Contains guest names. Send a fresh list after adding, changing or removing passes. Arrivals stay on the scanner.")}</small>
+  ${btn("save-setup", t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81\u0EC4\u0E9F\u0EA5\u0ECC\u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2", "Save setup file"), "download")}`);
+}
+async function previewSetup(code) {
+  stopCamera();
+  const current = generation;
+  const info = await api("demo.preview", { code });
+  if (current !== generation) return;
+  setupCode = code;
+  modal(`<h2>${t("\u0EAE\u0EB1\u0E9A\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0E9A\u0EB1\u0E94?", "Load scanner list?")}</h2>
+  <b>${esc(info.name)} \xB7 ${esc(info.day)}</b>
+  <strong>${info.count} ${t("\u0E9A\u0EB1\u0E94", "passes")} \xB7 #${info.revision}</strong>
+  <p>${t("\u0EAE\u0EB1\u0E9A\u0EAA\u0EB0\u0EC0\u0E9E\u0EB2\u0EB0\u0E8A\u0EB8\u0E94\u0E88\u0EB2\u0E81\u0E9C\u0EB9\u0EC9\u0E88\u0EB1\u0E94\u0E87\u0EB2\u0E99. \u0E88\u0EB0\u0EC0\u0E82\u0EBB\u0EC9\u0EB2\u0EC2\u0EDD\u0E94\u0E9E\u0EB0\u0E99\u0EB1\u0E81\u0E87\u0EB2\u0E99 \u0EC1\u0EA5\u0EB0 \u0EC3\u0E8A\u0EC9\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0E99\u0EB5\u0EC9\u0EC1\u0E97\u0E99\u0E8A\u0EB8\u0E94\u0E81\u0EC8\u0EAD\u0E99. \u0EC3\u0E8A\u0EC9\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0E94\u0EBD\u0EA7\u0EC0\u0E8A\u0EB1\u0E81\u0EAD\u0EB4\u0E99 \u0EC0\u0E9E\u0EB2\u0EB0\u0E8D\u0EAD\u0E94\u0E9A\u0ECD\u0EC8\u0E8A\u0EB4\u0E87\u0E81\u0EB1\u0E99.", "Only accept lists from the organizer. Staff mode will use this list in place of the previous one. Use one scanner. Attendance does not sync.")}</p>
+  ${btn("receive-setup", t("\u0EAE\u0EB1\u0E9A\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8", "Load passes"), "check")}`);
+}
+async function scanToken(raw) {
+  const token = raw.trim();
+  if (config.portable && token.startsWith("EHSET1:")) {
+    try {
+      await previewSetup(token);
+    } catch (e) {
+      notify(msg(e.message));
+    }
+    return;
+  }
+  return check({ token });
+}
+function scannerTools() {
+  if (!config.portable) return "";
+  return `<section class="scanner-tools"><strong>${user.scanner ? t("\u0E81\u0EB3\u0EA5\u0EB1\u0E87\u0EC3\u0E8A\u0EC9\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0E97\u0EB5\u0EC8\u0EAE\u0EB1\u0E9A\u0EA1\u0EB2", "Using transferred passes") : t("\u0EAA\u0EB0\u0EC1\u0E81\u0E99\u0E82\u0EC9\u0EB2\u0EA1\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87", "Scanning on another device")}</strong>
+ <small>${user.scanner ? t("\u0E8D\u0EAD\u0E94\u0EA2\u0EB9\u0EC8\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0E99\u0EB5\u0EC9. \u0EAA\u0EB0\u0EC1\u0E81\u0E99 QR \u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2\u0E84\u0EB7\u0E99\u0EC0\u0EA1\u0EB7\u0EC8\u0EAD\u0E9A\u0EB1\u0E94\u0E9B\u0EC8\u0EBD\u0E99.", "Arrivals stay here. Scan a new setup QR when passes change.") : t("\u0EC0\u0E9B\u0EB5\u0E94\u0E81\u0EC9\u0EAD\u0E87\u0EAA\u0EB0\u0EC1\u0E81\u0E99 QR \u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2\u0E88\u0EB2\u0E81\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0EAD\u0EAD\u0E81\u0E9A\u0EB1\u0E94\u0E81\u0EC8\u0EAD\u0E99.", "First scan the setup QR from the issuing device.")}</small>
+ ${setupButton()}${btn("load-setup", t("\u0EAE\u0EB1\u0E9A\u0EC4\u0E9F\u0EA5\u0ECC\u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2", "Load setup file"), "upload", "")}<input type="file" hidden id="setup-file" accept=".ehlist,.txt,text/plain"></section>`;
+}
+function scanner2() {
+  return sync() + `<section class="camera"><div class="line">${t("\u0E81\u0EC9\u0EAD\u0E87", "Camera preview")}<div id="torch" hidden>${btn("torch", "Torch", "zap", "lime")}</div></div><div class="frame"><video muted playsinline></video>${icon("scan")}</div><span id="permission"></span>${btn("camera", t("\u0EC0\u0E9B\u0EB5\u0E94\u0E81\u0EC9\u0EAD\u0E87", "Start camera"), "camera", "lime")}</section>${scannerTools()}
     <section><form>${input("lookupCode", t("\u0EAA\u0EB0\u0EC1\u0E81\u0E99\u0E9A\u0ECD\u0EC8\u0EC4\u0E94\u0EC9? \u0EC3\u0EAA\u0EC8\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EAE\u0EC9\u0EB2\u0E99 \u0EAB\u0EBC\u0EB7 \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81", "Can't scan? Enter store or guest code"))}<button class="primary">${icon("search")}${t("\u0E84\u0EBB\u0EC9\u0E99\u0EAB\u0EB2\u0E94\u0EC9\u0EA7\u0E8D\u0EA5\u0EB0\u0EAB\u0EB1\u0E94", "Find by code")}</button></form></section>
     <div class="grid">${stats()}</div><section>${filePicker("photo")}<form>${input("token", t("\u0EA5\u0EB0\u0EAB\u0EB1\u0E94 QR", "QR token / USB reader"))}${submit(t("\u0E81\u0EA7\u0E94\u0EAA\u0EAD\u0E9A", "Verify"))}</form></section>${find()}`;
 }
 function outcome() {
   const dup = result.result === "ALREADY_CHECKED_IN", bad = result.error;
   const label = bad ? msg(bad) : dup ? t("\u0EC0\u0E8A\u0EB1\u0E81\u0EAD\u0EB4\u0E99\u0EC1\u0EA5\u0EC9\u0EA7", "Already checked in") : t("\u0EC0\u0E8A\u0EB1\u0E81\u0EAD\u0EB4\u0E99\u0EAA\u0EB3\u0EC0\u0EA5\u0EB1\u0E94", "Check-in successful");
-  return `<section class="result center"><i class="${bad ? "red" : dup ? "amber" : "green"}" data-lucide="${bad ? "x" : dup ? "triangle-alert" : "check"}"></i><h2>${esc(label)}</h2>${bad ? `<p>${t("\u0E81\u0EA7\u0E94\u0E87\u0EB2\u0E99 \u0EAB\u0EBC\u0EB7 \u0E84\u0EBB\u0EC9\u0E99\u0EAB\u0EB2\u0EC1\u0E82\u0E81", "Check the selected event or search the guest list.")}</p>` : `<h3>${esc(result.name)}</h3><p>${esc(result.gate)} \xB7 ${dup ? t("\u0EC0\u0EA7\u0EA5\u0EB2\u0EC0\u0E94\u0EB5\u0EA1", "Original time") : t("\u0EC0\u0EA7\u0EA5\u0EB2\u0E97\u0EBB\u0E94\u0EA5\u0EAD\u0E87", "Demo time")}</p><strong>${time(result.time)}</strong>`}</section>${next()}${find()}`;
+  return `<section class="result center"><i class="${bad ? "red" : dup ? "amber" : "green"}" data-lucide="${bad ? "x" : dup ? "triangle-alert" : "check"}"></i><h2>${esc(label)}</h2>${bad ? `<p>${bad === "PASS_MISSING" ? t("\u0E81\u0EA7\u0E94\u0E8A\u0EB7\u0EC8\u0E87\u0EB2\u0E99 \u0EC1\u0EA5\u0EB0 \u0EC3\u0E8A\u0EC9\u0E9A\u0EB1\u0E94\u0EA5\u0EC8\u0EB2\u0EAA\u0EB8\u0E94. \u0E96\u0EC9\u0EB2\u0EAD\u0EAD\u0E81\u0E9A\u0EB1\u0E94\u0EA2\u0EB9\u0EC8\u0EAD\u0EB5\u0E81\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87 \u0EC3\u0EAB\u0EC9\u0EAA\u0EB0\u0EC1\u0E81\u0E99 QR \u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2\u0EA5\u0EC8\u0EB2\u0EAA\u0EB8\u0E94\u0E88\u0EB2\u0E81\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0E99\u0EB1\u0EC9\u0E99\u0E81\u0EC8\u0EAD\u0E99.", "Check the event and use the latest pass. For another device, scan its latest setup QR first.") : t("\u0E81\u0EA7\u0E94\u0E87\u0EB2\u0E99 \u0EAB\u0EBC\u0EB7 \u0E84\u0EBB\u0EC9\u0E99\u0EAB\u0EB2\u0EC1\u0E82\u0E81", "Check the selected event or search the guest list.")}</p>` : `<h3>${esc(result.name)}</h3><p>${esc(result.gate)} \xB7 ${dup ? t("\u0EC0\u0EA7\u0EA5\u0EB2\u0EC0\u0E94\u0EB5\u0EA1", "Original time") : t("\u0EC0\u0EA7\u0EA5\u0EB2\u0E97\u0EBB\u0E94\u0EA5\u0EAD\u0E87", "Demo time")}</p><strong>${time(result.time)}</strong>`}</section>${bad === "PASS_MISSING" ? btn("scan", t("\u0EAA\u0EB0\u0EC1\u0E81\u0E99 QR \u0E95\u0EB1\u0EC9\u0E87\u0E84\u0EC8\u0EB2", "Scan setup QR"), "scan-line") : next()}${find()}`;
 }
 async function check(payload) {
   if (busy) return;
@@ -1671,7 +1992,7 @@ async function qrPass() {
     config.demo,
     t
   );
-  return `<div class="center pass"><img alt="${esc(alt)}" src="${ticket.png}"><small>${t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81\u0E9A\u0EB1\u0E94\u0E95\u0EAD\u0E99\u0E99\u0EB5\u0EC9. \u0E81\u0EB2\u0E99\u0EAD\u0EAD\u0E81\u0EC3\u0EDD\u0EC8\u0E88\u0EB0\u0E8D\u0EBB\u0E81\u0EC0\u0EA5\u0EB5\u0E81\u0E9A\u0EB1\u0E94\u0EC0\u0E81\u0EBB\u0EC8\u0EB2", "Save now. Reissuing invalidates the previous pass.")}</small></div>${btn("share", t("\u0EC1\u0E9A\u0EC8\u0E87\u0E9B\u0EB1\u0E99 QR", "Share QR image"), "share-2")}<div class="row">${btn("download", t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81", "Save PNG"), "download", "")}${btn("print", t("\u0E9E\u0EB4\u0EA1", "Print"), "printer", "")}</div>`;
+  return `<div class="center pass"><img alt="${esc(alt)}" src="${ticket.png}"><small>${t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81\u0E9A\u0EB1\u0E94\u0E95\u0EAD\u0E99\u0E99\u0EB5\u0EC9. \u0E81\u0EB2\u0E99\u0EAD\u0EAD\u0E81\u0EC3\u0EDD\u0EC8\u0E88\u0EB0\u0E8D\u0EBB\u0E81\u0EC0\u0EA5\u0EB5\u0E81\u0E9A\u0EB1\u0E94\u0EC0\u0E81\u0EBB\u0EC8\u0EB2", "Save now. Reissuing invalidates the previous pass.")}</small></div>${btn("share", t("\u0EC1\u0E9A\u0EC8\u0E87\u0E9B\u0EB1\u0E99 QR", "Share QR image"), "share-2")}<div class="row">${btn("download", t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81", "Save PNG"), "download", "")}${btn("print", t("\u0E9E\u0EB4\u0EA1", "Print"), "printer", "")}</div>${setupButton()}`;
 }
 function download(url, name) {
   const link = document.createElement("a");
@@ -1730,7 +2051,7 @@ async function preview(file) {
   draw();
 }
 function settings() {
-  return sync() + `<section><h3>${esc(user.name)} \xB7 ${admin ? "Admin" : "Staff"}</h3>${langBtn()}<small>Asia/Vientiane \xB7 ${t("\u0EC2\u0EAB\u0EBC\u0E94\u0E97\u0EB8\u0E81 15 \u0EA7\u0EB4\u0E99\u0EB2\u0E97\u0EB5", "Refresh every 15 seconds")}</small>${btn("refresh", t("\u0EC2\u0EAB\u0EBC\u0E94\u0EC3\u0EDD\u0EC8", "Refresh"), "refresh-cw", "")}${admin ? btn("events", titles().events, "calendar", "") + btn("team", titles().team, "users", "") : ""}</section><section><h3>PWA \xB7 ${t("\u0EAD\u0EAD\u0E9A\u0EA5\u0EB2\u0E8D", "Offline")}</h3><p>${t("\u0E9A\u0ECD\u0EC8\u0EAE\u0EB1\u0E9A\u0E81\u0EB2\u0E99\u0EC0\u0E8A\u0EB1\u0E81\u0EAD\u0EB4\u0E99\u0EAD\u0EAD\u0E9A\u0EA5\u0EB2\u0E8D. \u0EC3\u0E8A\u0EC9\u0EC0\u0EA1\u0E99\u0EB9\u0EC0\u0E9E\u0EB5\u0EC8\u0EA1\u0EC3\u0EAA\u0EC8\u0EDC\u0EC9\u0EB2\u0EAB\u0EBC\u0EB1\u0E81", "No offline acceptance. Use the browser menu \u2192 Add to Home Screen.")}</p>${install ? btn("install", t("\u0E95\u0EB4\u0E94\u0E95\u0EB1\u0EC9\u0E87", "Install"), "download", "lime") : ""}</section>${btn("logout", t("\u0EAD\u0EAD\u0E81\u0E88\u0EB2\u0E81\u0EA5\u0EB0\u0E9A\u0EBB\u0E9A", "Sign out"), "log-out", "clear")}`;
+  return sync() + `<section><h3>${esc(user.name)} \xB7 ${admin ? "Admin" : "Staff"}</h3>${langBtn()}<small>Asia/Vientiane \xB7 ${t("\u0EC2\u0EAB\u0EBC\u0E94\u0E97\u0EB8\u0E81 15 \u0EA7\u0EB4\u0E99\u0EB2\u0E97\u0EB5", "Refresh every 15 seconds")}</small>${btn("refresh", t("\u0EC2\u0EAB\u0EBC\u0E94\u0EC3\u0EDD\u0EC8", "Refresh"), "refresh-cw", "")}${admin ? btn("events", titles().events, "calendar", "") + btn("team", titles().team, "users", "") : ""}</section><section><h3>PWA \xB7 ${t("\u0EAD\u0EAD\u0E9A\u0EA5\u0EB2\u0E8D", "Offline")}</h3><p>${t("\u0E9A\u0ECD\u0EC8\u0EAE\u0EB1\u0E9A\u0E81\u0EB2\u0E99\u0EC0\u0E8A\u0EB1\u0E81\u0EAD\u0EB4\u0E99\u0EAD\u0EAD\u0E9A\u0EA5\u0EB2\u0E8D. \u0EC3\u0E8A\u0EC9\u0EC0\u0EA1\u0E99\u0EB9\u0EC0\u0E9E\u0EB5\u0EC8\u0EA1\u0EC3\u0EAA\u0EC8\u0EDC\u0EC9\u0EB2\u0EAB\u0EBC\u0EB1\u0E81", "No offline acceptance. Use the browser menu \u2192 Add to Home Screen.")}</p>${install ? btn("install", t("\u0E95\u0EB4\u0E94\u0E95\u0EB1\u0EC9\u0E87", "Install"), "download", "lime") : ""}</section>${config.portable && admin ? btn("clear-local", t("\u0EA5\u0EC9\u0EB2\u0E87\u0E82\u0ECD\u0EC9\u0EA1\u0EB9\u0E99 Demo \u0EC3\u0E99\u0EC0\u0E84\u0EB7\u0EC8\u0EAD\u0E87\u0E99\u0EB5\u0EC9", "Reset demo on this device"), "trash-2", "red") : ""}${user.scanner ? btn("detach", t("\u0E81\u0EB1\u0E9A\u0EC4\u0E9B\u0EC3\u0E8A\u0EC9\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0EC0\u0E94\u0EB5\u0EA1", "Use original demo list"), "undo-2", "") : ""}${btn("logout", t("\u0EAD\u0EAD\u0E81\u0E88\u0EB2\u0E81\u0EA5\u0EB0\u0E9A\u0EBB\u0E9A", "Sign out"), "log-out", "clear")}`;
 }
 async function users() {
   team = await api("users.list");
@@ -1783,6 +2104,7 @@ function renderSummary() {
   draw();
 }
 async function go(to, keep = false) {
+  setupCode = null;
   const g = ++generation;
   clearTimeout(timer);
   stopCamera();
@@ -1836,7 +2158,7 @@ async function go(to, keep = false) {
         manual: list,
         pass: qrPass,
         import: importer,
-        scan: scanner,
+        scan: scanner2,
         result: outcome,
         offline,
         reports,
@@ -1857,7 +2179,7 @@ async function go(to, keep = false) {
 }
 async function act(action) {
   const [k, i] = action.split(":");
-  if (k.startsWith("demo-")) return signIn({ account: k });
+  if (k === "demo-admin" || k === "demo-staff") return signIn({ account: k });
   if (Object.hasOwn(titles(), k)) return go(k);
   switch (k) {
     case "back":
@@ -1874,6 +2196,45 @@ async function act(action) {
     case "language":
       localStorage.lang = lang = lang === "lo" ? "en" : "lo";
       return go(page);
+    case "prepare-scanner":
+      return showSetup();
+    case "save-setup": {
+      const url = URL.createObjectURL(
+        new Blob([setupCode], { type: "text/plain" })
+      );
+      download(url, "Event-Hub-Scanner.txt");
+      setTimeout(() => URL.revokeObjectURL(url), 5e3);
+      return;
+    }
+    case "load-setup":
+      stopCamera();
+      return $("#setup-file").click();
+    case "receive-setup": {
+      const info = await api("demo.receive", { code: setupCode });
+      user = { ...await api("auth.me"), scanner: info.id };
+      admin = false;
+      events = [];
+      event = null;
+      await go("scan");
+      notify(
+        t("\u0EAE\u0EB1\u0E9A\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0EC1\u0EA5\u0EC9\u0EA7. \u0EAA\u0EB0\u0EC1\u0E81\u0E99\u0E9A\u0EB1\u0E94\u0EC1\u0E82\u0E81\u0EC4\u0E94\u0EC9\u0EC0\u0EA5\u0EB5\u0E8D", "Passes loaded. Scan a guest now."),
+        true
+      );
+      return;
+    }
+    case "detach":
+      await api("demo.detach");
+      return reset();
+    case "clear-local":
+      if (!confirm(
+        t(
+          "\u0EA5\u0EC9\u0EB2\u0E87\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8, \u0E9A\u0EB1\u0E94 \u0EC1\u0EA5\u0EB0 \u0E8D\u0EAD\u0E94\u0EC0\u0E8A\u0EB1\u0E81\u0EAD\u0EB4\u0E99 Demo \u0E97\u0EB1\u0E87\u0EDD\u0EBB\u0E94\u0EC3\u0E99\u0E9A\u0EA3\u0EB2\u0EA7\u0EC0\u0E8A\u0EB5\u0E99\u0EB5\u0EC9?",
+          "Erase all demo lists, passes and check-ins in this browser?"
+        )
+      ))
+        return;
+      await api("demo.clear");
+      return reset();
     case "logout":
       await api("auth.logout");
       return reset();
@@ -1999,7 +2360,7 @@ async function act(action) {
     case "camera":
       stopCamera();
       try {
-        await startCamera($("video"), (token) => check({ token }));
+        await startCamera($("video"), scanToken);
       } catch {
         stopCamera();
         if ($("#permission"))
@@ -2061,7 +2422,7 @@ async function submitData(data) {
       else await api("users.update", { user: { ...data, status: "active" } });
       return go("team");
     case "scan":
-      return check(data);
+      return scanToken(data.token);
     default:
       dialog.close();
       return check({ guestId: selected.guest_id, reason: data.reason });
@@ -2100,6 +2461,14 @@ document.onchange = (e) => run(null, async () => {
     department = x.value;
     offset = 0;
     return go(page, true);
+  }
+  if (x.id === "setup-file" && x.files?.length) {
+    const file = x.files[0];
+    x.value = "";
+    if (file.size > 55e5) throw Error("FILE_LIMIT");
+    const code = await file.text();
+    if (x.isConnected) await previewSetup(code.trim());
+    return;
   }
   if (x.files?.length) return processFile(x, x.files[0]);
 });

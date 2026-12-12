@@ -838,6 +838,22 @@ dialog::backdrop {
   }
 }
 
+.setup-qr {
+  display: block;
+  width: min(100%, 360px);
+  margin: auto;
+  image-rendering: pixelated;
+}
+.scanner-tools {
+  gap: 8px;
+}
+@media print {
+  .setup-qr,
+  .scanner-tools {
+    display: none;
+  }
+}
+
 .demo-note{display:flex;align-items:center;justify-content:center;gap:8px;background:#18365f;color:white;font-size:13px;padding:10px 14px}
 .demo-note strong{background:#d2f79d;color:#18365f;letter-spacing:.06em;font-size:11px;padding:4px 6px;border-radius:6px;flex:none}
 html[lang=lo] .demo-note [lang=en],html[lang=en] .demo-note [lang=lo]{display:none}
