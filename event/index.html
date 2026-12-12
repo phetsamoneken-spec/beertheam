@@ -3,24 +3,112 @@
   <head>
     <meta charset="utf-8" />
     <title>Event Hub · Google Sheets</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
     <meta name="theme-color" content="#18365f" />
     <meta name="robots" content="noindex,nofollow" />
     <meta name="referrer" content="no-referrer" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; font-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'" />
-    <!-- Keep the authenticated UI and all Sheet access on Google's origin. -->
-    <meta http-equiv="refresh" content="0;url=https://script.google.com/macros/s/AKfycbwhhN3BXfZduo8-IBL8eHGhBeksoSwfYS8gvf1yDBfG8-ksa4ivhFzfHGr731xr7Gm1nQ/exec" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; form-action 'none'; base-uri 'none'"
+    />
     <link rel="icon" href="./192.png" />
     <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./live.css" />
+    <script defer src="./vendor/lucide.min.js"></script>
+    <script defer src="./vendor/qrcode.js"></script>
+    <script defer src="./vendor/papaparse.min.js"></script>
+    <script defer src="./vendor/jsQR.js"></script>
+    <script type="module" src="./live.js"></script>
   </head>
   <body>
-    <main>
-      <section>
-        <h1>Event Hub</h1>
-        <p>ກຳລັງເປີດລະບົບທີ່ເຊື່ອມກັບ Google Sheets…</p>
-        <p>ຖ້າ Google ຖາມໃຫ້ເລືອກບັນຊີ ໃຫ້ເລືອກບັນຊີ Admin ຂອງທ່ານ.</p>
-        <a class="button primary" rel="noreferrer" href="https://script.google.com/macros/s/AKfycbwhhN3BXfZduo8-IBL8eHGhBeksoSwfYS8gvf1yDBfG8-ksa4ivhFzfHGr731xr7Gm1nQ/exec">ເປີດ Event Hub</a>
+    <main class="entry">
+      <section class="welcome">
+        <div class="cover">
+          <div class="brand"><i data-lucide="scan-line"></i>Event Hub.</div>
+          <svg viewBox="0 0 308 160" aria-hidden="true">
+            <g transform="rotate(9 155 80)">
+              <rect
+                x="47"
+                y="27"
+                width="212"
+                height="110"
+                rx="15"
+                fill="#6799d1"
+              />
+              <path
+                d="M62 46h85"
+                stroke="#9bc1f1"
+                stroke-width="7"
+                stroke-linecap="round"
+              />
+            </g>
+            <g transform="rotate(-7 155 80)">
+              <path
+                d="M59 23h191q14 0 14 14v32a11 11 0 0 0 0 22v32q0 14-14 14H59q-14 0-14-14V91a11 11 0 0 0 0-22V37q0-14 14-14Z"
+                fill="white"
+              />
+              <path
+                d="M182 24v112"
+                stroke="#bacde3"
+                stroke-width="2"
+                stroke-dasharray="5 5"
+              />
+              <path
+                d="M73 47h54"
+                stroke="#255289"
+                stroke-width="8"
+                stroke-linecap="round"
+              />
+              <path
+                d="M73 64h85M73 75h65"
+                stroke="#b8cde7"
+                stroke-width="5"
+                stroke-linecap="round"
+              />
+              <path
+                d="M72 94v22m6-22v22m11-22v22m4-22v22m8-22v22m9-22v22m16-22v22m6-22v22m10-22v22m4-22v22m14-22v22"
+                stroke="#18365f"
+                stroke-width="3"
+              />
+              <path
+                d="M83 94v22m33-22v22m37-22v22"
+                stroke="#18365f"
+                stroke-width="5"
+              />
+              <circle cx="220" cy="80" r="26" fill="#d2f79d" />
+              <path
+                d="m208 80 8 8 16-17"
+                stroke="#18365f"
+                stroke-width="5"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+                fill="none"
+              />
+            </g>
+          </svg>
+        </div>
+        <div class="access">
+          <h1>ເຂົ້າສູ່ລະບົບ</h1>
+          <p>ໃຊ້ບັນຊີ Google ຂອງຜູ້ຈັດງານ ເພື່ອຈັດການລາຍຊື່ແຂກ ແລະ ສະແກນບັດ QR</p>
+          <button id="join" class="primary" type="button" disabled>
+            <i data-lucide="sheet"></i>ເຊື່ອມຕໍ່ Google Sheets<i
+              data-lucide="arrow-right"
+            ></i>
+          </button>
+          <div id="notice" role="status" aria-live="polite"></div>
+          <button type="button" id="alternate" hidden>
+            ເຂົ້າບັນຊີ Google ໃນໜ້າຕ່າງໃໝ່
+          </button>
+          <small><i data-lucide="lock-keyhole"></i>ສະເພາະ Admin</small>
+          <noscript>ກະລຸນາເປີດ JavaScript</noscript>
+        </div>
       </section>
     </main>
+    <nav hidden></nav>
+    <aside role="alert" hidden></aside>
+    <dialog></dialog>
   </body>
 </html>

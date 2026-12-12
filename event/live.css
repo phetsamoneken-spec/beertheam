@@ -1,0 +1,80 @@
+.entry {
+  max-width: 464px;
+  min-height: 100svh;
+  align-content: center;
+  padding: 24px 16px;
+}
+.welcome {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 26px;
+  box-shadow: 0 18px 56px #18365f16;
+}
+.cover {
+  padding: 22px 26px 10px;
+  background:
+    radial-gradient(ellipse at bottom right, #3469a6, transparent 78%), #18365f;
+  color: white;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font:
+    780 20px Inter,
+    sans-serif;
+  letter-spacing: -0.65px;
+}
+.brand svg {
+  color: var(--lime);
+  width: 24px;
+  height: 24px;
+}
+.cover > svg {
+  display: block;
+  width: 100%;
+  height: clamp(128px, 22vh, 184px);
+}
+.access {
+  display: grid;
+  gap: 14px;
+  padding: 26px;
+}
+.access h1 {
+  font-size: 26px;
+}
+.access p {
+  color: var(--muted);
+  line-height: 1.75;
+}
+.access button {
+  min-height: 54px;
+}
+.access small {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+}
+.access small svg {
+  width: 14px;
+  height: 14px;
+}
+#notice:empty {
+  display: none;
+}
+#notice {
+  font-size: 14px;
+}
+#notice[data-error] {
+  color: #9b2733;
+}
+.first-event {
+  grid-column: 1/-1;
+  justify-items: start;
+  padding: 26px;
+}
+.first-event button {
+  max-width: 320px;
+}
