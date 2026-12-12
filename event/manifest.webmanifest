@@ -2,7 +2,7 @@
   "name": "Event Hub Demo",
   "short_name": "Event Demo",
   "display": "standalone",
-  "start_url": "./",
+  "start_url": "./demo.html",
   "theme_color": "#18365F",
   "background_color": "#F0F4FA",
   "icons": [

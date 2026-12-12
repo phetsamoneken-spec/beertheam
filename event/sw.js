@@ -1,7 +1,6 @@
-const cache = "event-hub-pages-v3";
+const cache = "event-hub-pages-v4";
 const shell = [
-  "/",
-  "/index.html",
+  "/demo.html",
   "/style.css",
   "/app.js",
   "/guests.xlsx",
@@ -20,7 +19,7 @@ const shell = [
   ].map((x) => "/vendor/" + x),
 ].map(path=>new URL("."+path,self.registration.scope).pathname);
 self.oninstall = (e) =>
-  e.waitUntil(caches.open(cache).then((c) => c.addAll(shell)));
+  e.waitUntil(caches.open(cache).then((c) => c.addAll(shell)).then(() => self.skipWaiting()));
 self.onmessage = (e) => {
   if (e.data === "activate") self.skipWaiting();
 };
