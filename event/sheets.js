@@ -29,7 +29,7 @@ function receive({ data }) {
 }
 
 export function disconnect() {
-  reads.clear();
+  clearViews();
   channel?.close();
   channel = null;
   frame?.remove();
@@ -117,11 +117,46 @@ const repeatable = new Set([
   "attendance.list",
 ]);
 
+// Keep only short-lived display data in this connection. Never store a QR
+// pass, credentials, or an attendance decision, even for a repeat scan.
+const views = new Map();
+const lifetimes = new Map([
+  ["events.list", 60000],
+  ["dashboard.get", 10000],
+  ["guests.list", 10000],
+]);
+const viewKey = (action, params) => JSON.stringify([action, params]);
+
+export function clearViews(keepEvents = false) {
+  // Removing the in-flight markers also prevents earlier reads from
+  // repopulating the cache after refresh, disconnect, or a queued mutation.
+  reads.clear();
+  for (const [key, view] of views) {
+    if (!keepEvents || view.action !== "events.list") views.delete(key);
+  }
+}
+
+function recent(key) {
+  if (!channel || popup?.closed) return;
+  const view = views.get(key);
+  if (view && view.expires > Date.now()) return view.data;
+  views.delete(key);
+}
+
+export function recentStats(params) {
+  return recent(viewKey("dashboard.get", params));
+}
+
 export function api(action, params = {}, id = crypto.randomUUID()) {
   const session = channel;
-  const key = repeatable.has(action) ? JSON.stringify([action, params]) : null;
+  const key = repeatable.has(action) ? viewKey(action, params) : null;
+  const lifetime = lifetimes.get(action);
+  if (lifetime) {
+    const data = recent(key);
+    if (data !== undefined) return Promise.resolve(data);
+  }
   if (key && reads.has(key)) return reads.get(key);
-  if (!key) reads.clear();
+  if (!key) clearViews(!action.startsWith("events."));
   const once = () => {
     if (!session || channel !== session) throw Error("OFFLINE_PENDING");
     return send(action, params, id);
@@ -145,7 +180,23 @@ export function api(action, params = {}, id = crypto.randomUUID()) {
       }
     }
   }
-  const result = tail.then(run);
+  const result = tail.then(run).then(
+    (data) => {
+      if (lifetime && reads.get(key) === result && channel === session) {
+        if (views.size >= 24) views.delete(views.keys().next().value);
+        views.set(key, { action, data, expires: Date.now() + lifetime });
+      }
+      return data;
+    },
+    (err) => {
+      if (
+        channel === session &&
+        ["FORBIDDEN", "OFFLINE_PENDING"].includes(err.message)
+      )
+        clearViews();
+      throw err;
+    },
+  );
   const done = () => {
     if (key && reads.get(key) === result) reads.delete(key);
   };

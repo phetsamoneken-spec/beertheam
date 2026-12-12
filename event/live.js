@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api, connect, disconnect } from "./sheets.js?v=4.2";
+import { api, connect, disconnect, clearViews, recentStats } from "./sheets.js?v=4.3";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
@@ -424,7 +424,7 @@ var next = () => btn("scan", t("ສະແກນຄົນຕໍ່ໄປ", "Scan 
 var find = () => btn("manual", titles().manual, "search", "clear");
 function header() {
   const desc = page === "home" ? (admin ? t("ສະບາຍດີ", "Good day") : t("ພະນັກງານ", "Staff mode")) + " · " + (admin ? user.name : event?.gate_id || "") : event?.name || "Event Hub";
-  return `<header>${page === "home" ? "" : btn("back", "", "chevron-left", "icon").replace("<button", '<button aria-label="Back"')}<div><div class="sub">${esc(desc)}</div><h1>${titles()[page]}</h1></div>${btn("settings", esc(user.name[0]), "", "avatar icon")}</header>`;
+  return `<header>${page === "home" ? "" : btn("back", "", "chevron-left", "icon").replace("<button", '<button aria-label="Back"')}<div><div class="sub">${esc(desc)}</div><h1>${titles()[page]}</h1></div>${refreshButton()}${btn("settings", esc(user.name[0]), "", "avatar icon")}</header>`;
 }
 function navigation() {
   nav.hidden = !user || !!pending;
@@ -509,6 +509,9 @@ var guestCodes = (g) => [
   g.store_code && t("ຮ້ານ ", "Store ") + g.store_code,
   t("ແຂກ ", "Guest ") + g.guest_code
 ].filter(Boolean).map(esc).join(" · ");
+function guestActions() {
+  return admin && page === "guests" ? `<div class="row">${btn("new-guest", t("ເພີ່ມແຂກ", "Add guest"), "plus")}${btn("import", t("ນຳເຂົ້າ Excel / CSV", "Import Excel / CSV"), "upload", "")}</div>` : "";
+}
 async function list(generationId) {
   const r = await api("guests.list", {
     ...eid(),
@@ -521,7 +524,7 @@ async function list(generationId) {
   guests = r.rows;
   const clearList = admin && page === "guests" && r.eventTotal ? `<div class="line roster-tools"><b>${t("ແຂກທັງໝົດ", "All guests")} · ${r.eventTotal}</b>
       ${btn("delete-all", t("ລົບລາຍຊື່ທັງໝົດ", "Delete all guests"), "trash-2", "red")}</div>` : "";
-  return (admin && page === "guests" ? `<div class="row">${btn("new-guest", t("ເພີ່ມແຂກ", "Add guest"), "plus")}${btn("import", t("ນຳເຂົ້າ Excel / CSV", "Import Excel / CSV"), "upload", "")}</div>` : "") + `<form class="line"><input aria-label="Search" name="search" placeholder="${t("ຊື່ / ລະຫັດແຂກ / ລະຫັດຮ້ານ", "Name / guest code / store code")}" value="${esc(search)}"><button class="icon" aria-label="Search">${icon("search")}</button></form>${filters(r.departments)}<section>${clearList}${guests.map((g, i) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${btn("person:" + i, esc(g.full_name) + `<small>${esc(g.department)} · ${guestCodes(g)}</small>`, "", "grow")}<span class="badge ${g.checked ? "green" : "amber"}">${g.checked ? arrived() : waiting()}</span>${admin && page === "guests" && !g.checked ? btn("qr:" + i, "", "qr-code", "icon").replace("<button", '<button aria-label="QR"') : ""}</div>`).join("") || empty()}<div class="line">${offset ? btn("prev", "", "chevron-left", "icon") : ""}<small>${offset * 20 + (r.total ? 1 : 0)}–${offset * 20 + guests.length} / ${r.total}</small>${offset * 20 + 20 < r.total ? btn("next", "", "chevron-right", "icon") : ""}</div></section>`;
+  return guestActions() + `<form class="line"><input aria-label="Search" name="search" placeholder="${t("ຊື່ / ລະຫັດແຂກ / ລະຫັດຮ້ານ", "Name / guest code / store code")}" value="${esc(search)}"><button class="icon" aria-label="Search">${icon("search")}</button></form>${filters(r.departments)}<section>${clearList}${guests.map((g, i) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${btn("person:" + i, esc(g.full_name) + `<small>${esc(g.department)} · ${guestCodes(g)}</small>`, "", "grow")}<span class="badge ${g.checked ? "green" : "amber"}">${g.checked ? arrived() : waiting()}</span>${admin && page === "guests" && !g.checked ? btn("qr:" + i, "", "qr-code", "icon").replace("<button", '<button aria-label="QR"') : ""}</div>`).join("") || empty()}<div class="line">${offset ? btn("prev", "", "chevron-left", "icon") : ""}<small>${offset * 20 + (r.total ? 1 : 0)}–${offset * 20 + guests.length} / ${r.total}</small>${offset * 20 + 20 < r.total ? btn("next", "", "chevron-right", "icon") : ""}</div></section>`;
 }
 async function reviewDeletion() {
   const current = generation;
@@ -661,7 +664,7 @@ function scanToken(token) {
 function scanner() {
   return sync() + `<section class="camera"><div class="line">${t("ກ້ອງ", "Camera preview")}<div id="torch" hidden>${btn("torch", "Torch", "zap", "lime")}</div></div><div class="frame"><video muted playsinline></video>${icon("scan")}</div><span id="permission"></span>${btn("camera", t("ເປີດກ້ອງ", "Start camera"), "camera", "lime")}</section>
     <section><form>${input("lookupCode", t("ສະແກນບໍ່ໄດ້? ໃສ່ລະຫັດຮ້ານ ຫຼື ລະຫັດແຂກ", "Can't scan? Enter store or guest code"))}<button class="primary">${icon("search")}${t("ຄົ້ນຫາດ້ວຍລະຫັດ", "Find by code")}</button></form></section>
-    <div class="grid">${stats()}</div><section>${filePicker("photo")}<form>${input("token", t("ລະຫັດ QR", "QR token / USB reader"))}${submit(t("ກວດສອບ", "Verify"))}</form></section>${find()}`;
+    <div id="scan-stats">${scanStats()}</div><section>${filePicker("photo")}<form>${input("token", t("ລະຫັດ QR", "QR token / USB reader"))}${submit(t("ກວດສອບ", "Verify"))}</form></section>${find()}`;
 }
 function outcome() {
   const dup = result.result === "ALREADY_CHECKED_IN", bad = result.error;
@@ -784,7 +787,7 @@ function poll() {
     try {
       const data = await api(
         "dashboard.get",
-        page === "reports" ? { ...eid(), department, filter } : eid()
+        page === "reports" && (department || filter) ? { ...eid(), department, filter } : eid()
       );
       if (g !== generation) return;
       summary = data;
@@ -834,10 +837,15 @@ async function go(to, keep = false) {
     if (!event && !["events", "event", "settings", "team"].includes(page))
       html = '<section class="first-event"><h2>' + t("ຍັງບໍ່ມີງານ", "No events yet") + "</h2><p>" + t("ສ້າງງານທຳອິດເພື່ອເພີ່ມແຂກ ແລະ ອອກບັດ QR.", "Create your first event to add guests and issue QR passes.") + "</p>" + btn("new-event", t("ສ້າງງານ", "Create event"), "plus") + "</section>";
     else {
-      if (["home", "scan", "reports"].includes(page)) {
+      if (page === "scan") summary = recentStats(eid());
+      if (page === "guests") {
+        main.innerHTML = header() + guestActions() + main.innerHTML;
+        draw();
+      }
+      if (["home", "reports"].includes(page)) {
         const data = await api(
           "dashboard.get",
-          page === "reports" ? { ...eid(), department, filter } : eid()
+          page === "reports" && (department || filter) ? { ...eid(), department, filter } : eid()
         );
         if (g !== generation) return;
         summary = data;
@@ -890,7 +898,18 @@ async function act(action) {
     case "disconnect":
       disconnect();
       return location.reload();
+    case "scan-stats": {
+      const g = generation;
+      const data = await api("dashboard.get", eid());
+      const panel = document.getElementById("scan-stats");
+      if (g !== generation || !panel) return;
+      summary = data;
+      panel.innerHTML = '<div class="grid">' + stats() + "</div>";
+      draw();
+      return;
+    }
     case "refresh":
+      clearViews();
       return go(page, true);
     case "filter":
       filter = i;
@@ -1094,6 +1113,14 @@ window.ononline = () => {
   if (pending) check();
 };
 window.onoffline = () => notify(msg("OFFLINE_PENDING"));
+function scanStats() {
+  return summary ? '<div class="grid">' + stats() + "</div>" : btn("scan-stats", t("ເບິ່ງຍອດເຊັກອິນ", "Show check-in totals"), "chart-column", "clear");
+}
+function refreshButton() {
+  if (!["events", "guests", "manual"].includes(page) && !(page === "home" && !event)) return "";
+  const label = t("ໂຫຼດໃໝ່", "Refresh");
+  return btn("refresh", "", "refresh-cw", "icon").replace("<button", `<button aria-label="${label}" title="${label}"`);
+}
 var join = document.querySelector("#join");
 var alternate = document.querySelector("#alternate");
 var notice = document.querySelector("#notice");
