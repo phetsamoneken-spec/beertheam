@@ -1,7 +1,7 @@
 // The public deployment URL identifies the service. Google authenticates the owner.
 // No Sheet IDs, account details, credentials or guest records are stored here.
 const endpoint =
-  "https://script.google.com/macros/s/AKfycbwhhN3BXfZduo8-IBL8eHGhBeksoSwfYS8gvf1yDBfG8-ksa4ivhFzfHGr731xr7Gm1nQ/exec";
+  "https://script.google.com/macros/s/AKfycbwQntyar3ls1lLg_BFarvv7lvsm6uPzsFCSqr6jzc0QVzS0tsf958i_5JYgFMMsTr2pRA/exec";
 let frame, popup, channel;
 const inflight = new Map();
 

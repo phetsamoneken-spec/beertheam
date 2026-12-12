@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api, connect, disconnect } from "./sheets.js";
+import { api, connect, disconnect } from "./sheets.js?v=4.1";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
