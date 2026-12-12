@@ -371,9 +371,20 @@ nav button {
   min-width: 35px;
   height: 35px;
 }
+main:has(.pass) {
+  max-width: 436px;
+  gap: 10px;
+  padding-top: calc(14px + env(safe-area-inset-top));
+}
 .pass img {
-  width: min(100%, 300px);
-  image-rendering: pixelated;
+  width: min(100%, 366px);
+  width: min(100%, clamp(316px, 39svh, 380px));
+  display: block;
+  margin: 0 auto 10px;
+  border-radius: 20px;
+  box-shadow:
+    0 8px 26px #18365f14,
+    0 0 0 1px #dae5f4;
 }
 .camera {
   background: #142e1d;
@@ -505,6 +516,18 @@ dialog::backdrop {
   }
 }
 @media print {
+  main:has(.pass) {
+    display: block;
+    padding: 0;
+  }
+  .pass img {
+    max-height: 90vh;
+    max-width: 100%;
+    width: auto;
+    box-shadow: none;
+  }
+  .demo-note,
+  .pass small,
   nav,
   header,
   button,

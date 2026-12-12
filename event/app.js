@@ -356,7 +356,8 @@ var schema = {
     "qr_version",
     "status",
     "created_at",
-    "updated_at"
+    "updated_at",
+    "store_code"
   ],
   Attendance: [
     "attendance_id",
@@ -418,10 +419,11 @@ function only(p, keys) {
   );
 }
 function guestFields(p) {
-  only(p, "full_name guest_code department phone");
+  only(p, "full_name guest_code department phone store_code");
   return {
     full_name: field(p.full_name),
     guest_code: field(p.guest_code).normalize("NFKC").toUpperCase(),
+    store_code: field(p.store_code ?? "", true).normalize("NFKC").toUpperCase(),
     department: field(p.department),
     phone: field(p.phone || "", true)
   };
@@ -448,7 +450,7 @@ function execute(db, q, io) {
     "users.update": "user",
     "access.assign": "eventId userId gateId",
     "access.revoke": "eventId userId",
-    "guests.list": "eventId search department filter page",
+    "guests.list": "eventId search code department filter page",
     "guests.create": "eventId guest",
     "guests.delete": "eventId guestId",
     "guests.deletePreview": "eventId",
@@ -601,6 +603,7 @@ function execute(db, q, io) {
     guest_id: g.guest_id,
     full_name: g.full_name,
     guest_code: g.guest_code,
+    store_code: g.store_code || "",
     department: g.department,
     checked: confirmed.get(g.guest_id)?.checked_in_at || "",
     ...admin2 ? { phone: g.phone, issued: !!g.qr_token_hash } : {}
@@ -612,8 +615,9 @@ function execute(db, q, io) {
   need(Number.isInteger(page2) && page2 >= 0 && page2 < 1e5);
   if (a === "guests.list") {
     const search2 = field(p.search || "", true).toLowerCase();
+    const code = p.code === void 0 ? "" : field(p.code).normalize("NFKC").toUpperCase();
     const matches = guests2.filter(
-      (g) => (!p.department || p.department === g.department) && (!p.filter || p.filter === (confirmed.has(g.guest_id) ? "arrived" : "pending")) && (g.full_name + " " + g.guest_code).toLowerCase().includes(search2)
+      (g) => (!p.department || p.department === g.department) && (!p.filter || p.filter === (confirmed.has(g.guest_id) ? "arrived" : "pending")) && (code ? g.store_code === code || g.guest_code === code : [g.full_name, g.guest_code, g.store_code].join(" ").toLowerCase().includes(search2))
     );
     return {
       rows: matches.slice(page2 * 20, page2 * 20 + 20).map(view),
@@ -708,6 +712,7 @@ function execute(db, q, io) {
     status: "deleted",
     full_name: "",
     guest_code: "",
+    store_code: "",
     phone: "",
     department: "",
     qr_token_hash: "",
@@ -833,7 +838,12 @@ function execute(db, q, io) {
   }
   save2("Guests", row);
   audit(row.guest_id);
-  return { guest_id: row.guest_id, name: row.full_name };
+  return {
+    guest_id: row.guest_id,
+    name: row.full_name,
+    guest_code: row.guest_code,
+    store_code: row.store_code || ""
+  };
 }
 function fixture() {
   const db = Object.fromEntries(Object.keys(schema).map((k) => [k, []]));
@@ -869,6 +879,7 @@ function fixture() {
       event_id: "e0",
       full_name: ["Somphone", "Anousone", "Vilay", "Khampheng", "Bounmy", "Sengdao"][i % 6] + (i >= 6 ? " " + i : ""),
       department: department2,
+      store_code: "ST-" + String(i + 1).padStart(4, "0"),
       guest_code: "EMP-" + String(i + 1).padStart(3, "0"),
       phone: "020000000",
       status: "active"
@@ -939,12 +950,158 @@ async function api(action, p = {}, id = crypto.randomUUID()) {
   return structuredClone(token ? { ...data, token } : data);
 }
 
+// public/pass.js
+async function renderPass(ticket, event2, date2, demo, t2) {
+  await Promise.allSettled(
+    ["Inter", "Lao"].map((face) => document.fonts.load("700 48px " + face))
+  );
+  const canvas2 = document.createElement("canvas"), ctx2 = canvas2.getContext("2d");
+  const navy = "#18365f", muted = "#506780", blue = "#214b85", lime = "#d2f79d";
+  const font = (size, weight = 700) => weight + " " + size + "px Inter, Lao, sans-serif";
+  const segmenter = typeof Intl.Segmenter === "function" && new Intl.Segmenter("lo");
+  function wrap(value, size, width, weight) {
+    ctx2.font = font(size, weight);
+    const lines = [];
+    let line = "";
+    const chars = segmenter ? Array.from(segmenter.segment(value), (v) => v.segment) : Array.from(value);
+    for (const c of chars) {
+      if (line && ctx2.measureText(line + c).width > width) {
+        const space = line.lastIndexOf(" ");
+        if (space > line.length / 2) {
+          lines.push(line.slice(0, space));
+          line = line.slice(space + 1);
+        } else {
+          lines.push(line);
+          line = "";
+        }
+      }
+      line += c;
+    }
+    lines.push(line);
+    const step = Math.ceil(size * 1.45);
+    return { lines, step, height: step * lines.length, font: ctx2.font };
+  }
+  const title = wrap(event2.name, 62, 950);
+  const when = wrap(
+    [date2, event2.venue].filter(Boolean).join("  \xB7  "),
+    38,
+    950,
+    400
+  );
+  const name = wrap(ticket.name, 62, 960);
+  const codes = [
+    [t2("\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EAE\u0EC9\u0EB2\u0E99", "Store code"), ticket.store_code],
+    [t2("\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81", "Guest code"), ticket.guest_code]
+  ].filter(([, value]) => value);
+  const wide = codes.some(([, value]) => value.length > 12);
+  const spans = codes.map(([, value]) => wrap(value, 52, wide ? 960 : 462));
+  const band = wide ? spans.reduce((sum, v) => sum + v.height + 78, 0) : Math.max(...spans.map((v) => v.height)) + 78;
+  const qr = qrcode(0, "M");
+  qr.addData(ticket.token);
+  qr.make();
+  const n = qr.getModuleCount(), scale = Math.floor(774 / (n + 8)), area = (n + 8) * scale;
+  const head = 148 + title.height + when.height;
+  const top = head + 104 + name.height;
+  const split = top + area + 6;
+  canvas2.width = 1080;
+  canvas2.height = split + band + 132;
+  function text(value, x, y2, style, color, align = "center") {
+    ctx2.fillStyle = color;
+    ctx2.font = style;
+    ctx2.textAlign = align;
+    ctx2.textBaseline = "middle";
+    ctx2.fillText(value, x, y2);
+  }
+  function block(v, x, y2, color, align) {
+    v.lines.forEach(
+      (line, i) => text(line, x, y2 + (i + 0.5) * v.step, v.font, color, align)
+    );
+  }
+  ctx2.fillStyle = "white";
+  ctx2.fillRect(0, 0, 1080, canvas2.height);
+  ctx2.fillStyle = navy;
+  ctx2.fillRect(0, 0, 1080, head);
+  text(
+    "EVENT HUB   /   " + t2("\u0E9A\u0EB1\u0E94\u0EC0\u0E8A\u0EB5\u0E99", "INVITATION"),
+    60,
+    66,
+    font(34),
+    lime,
+    "left"
+  );
+  if (demo) {
+    ctx2.fillStyle = lime;
+    ctx2.beginPath();
+    if (ctx2.roundRect) ctx2.roundRect(862, 36, 158, 58, 16);
+    else ctx2.rect(862, 36, 158, 58);
+    ctx2.fill();
+    text("DEMO", 941, 67, font(32), navy);
+  }
+  block(title, 60, 100, "white", "left");
+  block(when, 60, 110 + title.height, "#d9e8fc", "left");
+  text(t2("\u0E9C\u0EB9\u0EC9\u0E96\u0EB7\u0E81\u0EC0\u0E8A\u0EB5\u0E99", "Invited guest"), 540, head + 64, font(37, 500), muted);
+  block(name, 540, head + 92, navy);
+  ctx2.fillStyle = "#000";
+  const left = Math.floor((1080 - n * scale) / 2);
+  for (let r = 0; r < n; r++)
+    for (let c = 0; c < n; c++)
+      if (qr.isDark(r, c))
+        ctx2.fillRect(left + c * scale, top + (r + 4) * scale, scale, scale);
+  ctx2.fillStyle = "#f1f6fd";
+  ctx2.fillRect(0, split, 1080, canvas2.height - split);
+  ctx2.strokeStyle = "#9bb4d3";
+  ctx2.lineWidth = 3;
+  ctx2.setLineDash([15, 12]);
+  ctx2.beginPath();
+  ctx2.moveTo(0, split);
+  ctx2.lineTo(1080, split);
+  ctx2.stroke();
+  const sideBySide = !wide && codes.length === 2;
+  if (sideBySide) {
+    ctx2.fillStyle = "#c9d9ec";
+    ctx2.fillRect(538, split + 42, 4, band - 22);
+  }
+  let y = split + 28;
+  codes.forEach(([label], i) => {
+    const x = sideBySide ? 270 + 540 * i : 540;
+    text(label, x, y + 30, font(38, 500), muted);
+    block(spans[i], x, y + 60, blue);
+    if (wide) y += spans[i].height + 78;
+  });
+  text(
+    t2(
+      "\u0E96\u0EC9\u0EB2\u0EAA\u0EB0\u0EC1\u0E81\u0E99\u0E9A\u0ECD\u0EC8\u0EC4\u0E94\u0EC9 \u0EC3\u0EAB\u0EC9\u0EC1\u0E88\u0EC9\u0E87\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E81\u0EC8\u0E9E\u0EB0\u0E99\u0EB1\u0E81\u0E87\u0EB2\u0E99",
+      "If scanning fails, show the code to staff."
+    ),
+    540,
+    canvas2.height - 58,
+    font(35, 500),
+    navy
+  );
+  ticket.png = canvas2.toDataURL();
+  ticket.blob = await new Promise((resolve) => canvas2.toBlob(resolve));
+  return [
+    event2.name,
+    date2,
+    event2.venue,
+    ticket.name,
+    ...codes.map(([label, value]) => label + " " + value)
+  ].filter(Boolean).join(" \xB7 ");
+}
+
 // public/imports.js
-var columns = ["full_name", "guest_code", "department", "phone"];
+var columns = [
+  "full_name",
+  "guest_code",
+  "department",
+  "phone",
+  "store_code"
+];
 var headers = new Map([
   ["name", "full_name"],
   ["\u0E8A\u0EB7\u0EC8", "full_name"],
   ["\u0E8A\u0EB7\u0EC8\u0EC0\u0E95\u0EB1\u0EA1", "full_name"],
+  ["\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EAE\u0EC9\u0EB2\u0E99", "store_code"],
   ["code", "guest_code"],
   ["\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81", "guest_code"],
   ["\u0E9E\u0EB0\u0EC1\u0E99\u0E81", "department"],
@@ -1098,6 +1255,7 @@ var generation = 0;
 var summary;
 var filter = "";
 var search = "";
+var exactCode = false;
 var department = "";
 var offset = 0;
 var selected;
@@ -1310,13 +1468,17 @@ function eventForm() {
 function guestForm() {
   const v = selected || {};
   const remove = !selected ? "" : selected.checked ? `<p>${msg("GUEST_CHECKED_IN")}</p>` : btn("delete-guest", t("\u0EA5\u0EBB\u0E9A\u0EC1\u0E82\u0E81", "Delete guest"), "trash-2", "red");
-  return `<section><form>${input("full_name", t("\u0E8A\u0EB7\u0EC8\u0EC0\u0E95\u0EB1\u0EA1", "Full name"), v.full_name)}${input("guest_code", t("\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81", "Guest code"), v.guest_code)}${input("department", t("\u0E9E\u0EB0\u0EC1\u0E99\u0E81", "Department"), v.department)}${input("phone", t("\u0EC0\u0E9A\u0EB5\u0EC2\u0E97", "Phone (optional)"), v.phone, "tel", false)}${submit(selected ? save() : t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81 \u0EC1\u0EA5\u0EB0 \u0EAA\u0EC9\u0EB2\u0E87 QR", "Save & generate QR"))}</form>${remove}</section>`;
+  return `<section><form>${input("full_name", t("\u0E8A\u0EB7\u0EC8\u0EC0\u0E95\u0EB1\u0EA1", "Full name"), v.full_name)}${input("guest_code", t("\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81", "Guest code"), v.guest_code)}${input("store_code", t("\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EAE\u0EC9\u0EB2\u0E99 (\u0E96\u0EC9\u0EB2\u0EA1\u0EB5)", "Store code (optional)"), v.store_code, "text", false)}${input("department", t("\u0E9E\u0EB0\u0EC1\u0E99\u0E81", "Department"), v.department)}${input("phone", t("\u0EC0\u0E9A\u0EB5\u0EC2\u0E97", "Phone (optional)"), v.phone, "tel", false)}${submit(selected ? save() : t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81 \u0EC1\u0EA5\u0EB0 \u0EAA\u0EC9\u0EB2\u0E87 QR", "Save & generate QR"))}</form>${remove}</section>`;
 }
 var guests = [];
+var guestCodes = (g) => [
+  g.store_code && t("\u0EAE\u0EC9\u0EB2\u0E99 ", "Store ") + g.store_code,
+  t("\u0EC1\u0E82\u0E81 ", "Guest ") + g.guest_code
+].filter(Boolean).map(esc).join(" \xB7 ");
 async function list(generationId) {
   const r = await api("guests.list", {
     ...eid(),
-    search,
+    ...exactCode ? { code: search } : { search },
     department,
     filter,
     page: offset
@@ -1325,7 +1487,7 @@ async function list(generationId) {
   guests = r.rows;
   const clearList = admin && page === "guests" && r.eventTotal ? `<div class="line roster-tools"><b>${t("\u0EC1\u0E82\u0E81\u0E97\u0EB1\u0E87\u0EDD\u0EBB\u0E94", "All guests")} \xB7 ${r.eventTotal}</b>
       ${btn("delete-all", t("\u0EA5\u0EBB\u0E9A\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0E97\u0EB1\u0E87\u0EDD\u0EBB\u0E94", "Delete all guests"), "trash-2", "red")}</div>` : "";
-  return (admin && page === "guests" ? `<div class="row">${btn("new-guest", t("\u0EC0\u0E9E\u0EB5\u0EC8\u0EA1\u0EC1\u0E82\u0E81", "Add guest"), "plus")}${btn("import", t("\u0E99\u0EB3\u0EC0\u0E82\u0EBB\u0EC9\u0EB2 Excel / CSV", "Import Excel / CSV"), "upload", "")}</div>` : "") + `<form class="line"><input aria-label="Search" name="search" placeholder="${t("\u0E84\u0EBB\u0EC9\u0E99\u0EAB\u0EB2\u0E8A\u0EB7\u0EC8 / \u0EA5\u0EB0\u0EAB\u0EB1\u0E94", "Search name / code")}" value="${esc(search)}"><button class="icon" aria-label="Search">${icon("search")}</button></form>${filters(r.departments)}<section>${clearList}${guests.map((g, i) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${btn("person:" + i, esc(g.full_name) + `<small>${esc(g.department)} \xB7 ${esc(g.guest_code)}</small>`, "", "grow")}<span class="badge ${g.checked ? "green" : "amber"}">${g.checked ? arrived() : waiting()}</span>${admin && page === "guests" && !g.checked ? btn("qr:" + i, "", "qr-code", "icon").replace("<button", '<button aria-label="QR"') : ""}</div>`).join("") || empty()}<div class="line">${offset ? btn("prev", "", "chevron-left", "icon") : ""}<small>${offset * 20 + (r.total ? 1 : 0)}\u2013${offset * 20 + guests.length} / ${r.total}</small>${offset * 20 + 20 < r.total ? btn("next", "", "chevron-right", "icon") : ""}</div></section>`;
+  return (admin && page === "guests" ? `<div class="row">${btn("new-guest", t("\u0EC0\u0E9E\u0EB5\u0EC8\u0EA1\u0EC1\u0E82\u0E81", "Add guest"), "plus")}${btn("import", t("\u0E99\u0EB3\u0EC0\u0E82\u0EBB\u0EC9\u0EB2 Excel / CSV", "Import Excel / CSV"), "upload", "")}</div>` : "") + `<form class="line"><input aria-label="Search" name="search" placeholder="${t("\u0E8A\u0EB7\u0EC8 / \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81 / \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EAE\u0EC9\u0EB2\u0E99", "Name / guest code / store code")}" value="${esc(search)}"><button class="icon" aria-label="Search">${icon("search")}</button></form>${filters(r.departments)}<section>${clearList}${guests.map((g, i) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${btn("person:" + i, esc(g.full_name) + `<small>${esc(g.department)} \xB7 ${guestCodes(g)}</small>`, "", "grow")}<span class="badge ${g.checked ? "green" : "amber"}">${g.checked ? arrived() : waiting()}</span>${admin && page === "guests" && !g.checked ? btn("qr:" + i, "", "qr-code", "icon").replace("<button", '<button aria-label="QR"') : ""}</div>`).join("") || empty()}<div class="line">${offset ? btn("prev", "", "chevron-left", "icon") : ""}<small>${offset * 20 + (r.total ? 1 : 0)}\u2013${offset * 20 + guests.length} / ${r.total}</small>${offset * 20 + 20 < r.total ? btn("next", "", "chevron-right", "icon") : ""}</div></section>`;
 }
 async function reviewDeletion() {
   const current = generation;
@@ -1459,7 +1621,9 @@ for (const type of ["dragenter", "dragover", "dragleave", "drop"]) {
   });
 }
 function scanner() {
-  return sync() + `<section class="camera"><div class="line">${t("\u0E81\u0EC9\u0EAD\u0E87", "Camera preview")}<div id="torch" hidden>${btn("torch", "Torch", "zap", "lime")}</div></div><div class="frame"><video muted playsinline></video>${icon("scan")}</div><span id="permission"></span>${btn("camera", t("\u0EC0\u0E9B\u0EB5\u0E94\u0E81\u0EC9\u0EAD\u0E87", "Start camera"), "camera", "lime")}</section><div class="grid">${stats()}</div><section>${filePicker("photo")}<form>${input("token", t("\u0EA5\u0EB0\u0EAB\u0EB1\u0E94 QR", "QR token / USB reader"))}${submit(t("\u0E81\u0EA7\u0E94\u0EAA\u0EAD\u0E9A", "Verify"))}</form></section>${find()}`;
+  return sync() + `<section class="camera"><div class="line">${t("\u0E81\u0EC9\u0EAD\u0E87", "Camera preview")}<div id="torch" hidden>${btn("torch", "Torch", "zap", "lime")}</div></div><div class="frame"><video muted playsinline></video>${icon("scan")}</div><span id="permission"></span>${btn("camera", t("\u0EC0\u0E9B\u0EB5\u0E94\u0E81\u0EC9\u0EAD\u0E87", "Start camera"), "camera", "lime")}</section>
+    <section><form>${input("lookupCode", t("\u0EAA\u0EB0\u0EC1\u0E81\u0E99\u0E9A\u0ECD\u0EC8\u0EC4\u0E94\u0EC9? \u0EC3\u0EAA\u0EC8\u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EAE\u0EC9\u0EB2\u0E99 \u0EAB\u0EBC\u0EB7 \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81", "Can't scan? Enter store or guest code"))}<button class="primary">${icon("search")}${t("\u0E84\u0EBB\u0EC9\u0E99\u0EAB\u0EB2\u0E94\u0EC9\u0EA7\u0E8D\u0EA5\u0EB0\u0EAB\u0EB1\u0E94", "Find by code")}</button></form></section>
+    <div class="grid">${stats()}</div><section>${filePicker("photo")}<form>${input("token", t("\u0EA5\u0EB0\u0EAB\u0EB1\u0E94 QR", "QR token / USB reader"))}${submit(t("\u0E81\u0EA7\u0E94\u0EAA\u0EAD\u0E9A", "Verify"))}</form></section>${find()}`;
 }
 function outcome() {
   const dup = result.result === "ALREADY_CHECKED_IN", bad = result.error;
@@ -1498,22 +1662,16 @@ async function check(payload) {
 function offline() {
   return `<section class="result center"><i class="amber" data-lucide="cloud-off"></i><h2>${t("\u0EA5\u0ECD\u0E96\u0EC9\u0EB2\u0E81\u0EB2\u0E99\u0EA2\u0EB7\u0E99\u0EA2\u0EB1\u0E99", "Awaiting confirmation")}</h2><p>${t("\u0E8D\u0EB1\u0E87\u0E9A\u0ECD\u0EC8\u0EC4\u0E94\u0EC9\u0EA2\u0EB7\u0E99\u0EA2\u0EB1\u0E99. \u0EA2\u0EC8\u0EB2\u0E9B\u0EB4\u0E94\u0EDC\u0EC9\u0EB2\u0E99\u0EB5\u0EC9", "One pending scan. Keep this page open. Do not count this guest yet.")}</p>${btn("retry", t("\u0EA5\u0EAD\u0E87\u0EC3\u0EDD\u0EC8", "Retry sync"), "refresh-cw")}</section>`;
 }
-function qrPass() {
-  const qr = qrcode(0, "M");
-  qr.addData(pass.token);
-  qr.make();
-  const c = document.createElement("canvas"), n = qr.getModuleCount(), scale = 16;
-  c.width = c.height = (n + 8) * scale;
-  const ctx2 = c.getContext("2d");
-  ctx2.fillStyle = "white";
-  ctx2.fillRect(0, 0, c.width, c.height);
-  ctx2.fillStyle = "black";
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++)
-      if (qr.isDark(i, j))
-        ctx2.fillRect((j + 4) * scale, (i + 4) * scale, scale, scale);
-  pass.png = c.toDataURL();
-  return `<section class="hero"><small>EVENT HUB \xB7 ${t("\u0E9A\u0EB1\u0E94\u0EC0\u0E8A\u0EB5\u0E99", "Invitation pass")}</small><h2>${esc(event.name)}</h2><p>${date(event.event_date)} \xB7 ${esc(event.venue)}</p></section><section class="center pass"><h2>${esc(pass.name)}</h2><img alt="Guest QR" src="${pass.png}"><small>${t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81\u0E9A\u0EB1\u0E94\u0E95\u0EAD\u0E99\u0E99\u0EB5\u0EC9. \u0E81\u0EB2\u0E99\u0EAD\u0EAD\u0E81\u0EC3\u0EDD\u0EC8\u0E88\u0EB0\u0E8D\u0EBB\u0E81\u0EC0\u0EA5\u0EB5\u0E81\u0E9A\u0EB1\u0E94\u0EC0\u0E81\u0EBB\u0EC8\u0EB2", "Save now. Reissuing invalidates the previous pass.")}</small></section>${btn("share", t("\u0EC1\u0E9A\u0EC8\u0E87\u0E9B\u0EB1\u0E99 QR", "Share QR image"), "share-2")}<div class="row">${btn("download", t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81", "Save PNG"), "download", "")}${btn("print", t("\u0E9E\u0EB4\u0EA1", "Print"), "printer", "")}</div>`;
+async function qrPass() {
+  const ticket = pass;
+  const alt = await renderPass(
+    ticket,
+    event,
+    date(event.event_date),
+    config.demo,
+    t
+  );
+  return `<div class="center pass"><img alt="${esc(alt)}" src="${ticket.png}"><small>${t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81\u0E9A\u0EB1\u0E94\u0E95\u0EAD\u0E99\u0E99\u0EB5\u0EC9. \u0E81\u0EB2\u0E99\u0EAD\u0EAD\u0E81\u0EC3\u0EDD\u0EC8\u0E88\u0EB0\u0E8D\u0EBB\u0E81\u0EC0\u0EA5\u0EB5\u0E81\u0E9A\u0EB1\u0E94\u0EC0\u0E81\u0EBB\u0EC8\u0EB2", "Save now. Reissuing invalidates the previous pass.")}</small></div>${btn("share", t("\u0EC1\u0E9A\u0EC8\u0E87\u0E9B\u0EB1\u0E99 QR", "Share QR image"), "share-2")}<div class="row">${btn("download", t("\u0E9A\u0EB1\u0E99\u0E97\u0EB6\u0E81", "Save PNG"), "download", "")}${btn("print", t("\u0E9E\u0EB4\u0EA1", "Print"), "printer", "")}</div>`;
 }
 function download(url, name) {
   const link = document.createElement("a");
@@ -1538,7 +1696,7 @@ function importer() {
   return `<section>
     <h3>${t("\u0EC1\u0E9A\u0E9A\u0E9F\u0EAD\u0EA1\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0EC1\u0E82\u0E81", "Guest list templates")}</h3>
     <div class="row">${btn("excel-template", "Excel (.xlsx)", "download")}${btn("template", "CSV", "download", "")}</div>
-    <p>${t("\u0E95\u0EB7\u0EC8\u0EA1\u0E8A\u0EB7\u0EC8\u0EC0\u0E95\u0EB1\u0EA1, \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81, \u0E9E\u0EB0\u0EC1\u0E99\u0E81 \u0EC1\u0EA5\u0EB0 \u0EC0\u0E9A\u0EB5\u0EC2\u0E97 (\u0E9A\u0ECD\u0EC8\u0E9A\u0EB1\u0E87\u0E84\u0EB1\u0E9A) \u0EC3\u0E99\u0EC1\u0E9C\u0EC8\u0E99\u0E87\u0EB2\u0E99\u0E97\u0EB3\u0EAD\u0EB4\u0E94. \u0EC3\u0E8A\u0EC9\u0EAE\u0EB9\u0E9A\u0EC1\u0E9A\u0E9A\u0E82\u0ECD\u0EC9\u0E84\u0EA7\u0EB2\u0EA1\u0EC0\u0E9E\u0EB7\u0EC8\u0EAD\u0EAE\u0EB1\u0E81\u0EAA\u0EB2\u0EC0\u0EA5\u0E81 0 \u0E99\u0EB3\u0EDC\u0EC9\u0EB2.", "Fill in the first sheet with name, guest code, department and optional phone. Use text for leading zeros.")}</p>
+    <p>${t("\u0E95\u0EB7\u0EC8\u0EA1\u0E8A\u0EB7\u0EC8\u0EC0\u0E95\u0EB1\u0EA1, \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81, \u0E9E\u0EB0\u0EC1\u0E99\u0E81, \u0EC0\u0E9A\u0EB5\u0EC2\u0E97 \u0EC1\u0EA5\u0EB0 \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EAE\u0EC9\u0EB2\u0E99 (\u0E96\u0EC9\u0EB2\u0EA1\u0EB5) \u0EC3\u0E99\u0EC1\u0E9C\u0EC8\u0E99\u0E87\u0EB2\u0E99\u0E97\u0EB3\u0EAD\u0EB4\u0E94. \u0EC3\u0E8A\u0EC9\u0EAE\u0EB9\u0E9A\u0EC1\u0E9A\u0E9A\u0E82\u0ECD\u0EC9\u0E84\u0EA7\u0EB2\u0EA1\u0EC0\u0E9E\u0EB7\u0EC8\u0EAD\u0EAE\u0EB1\u0E81\u0EAA\u0EB2\u0EC0\u0EA5\u0E81 0 \u0E99\u0EB3\u0EDC\u0EC9\u0EB2.", "Fill in the first sheet with name, guest code, department and optional phone and store code. Use text for leading zeros.")}</p>
     <small>${columns.join(" \xB7 ")}</small>
     </section>
     <section>${filePicker("csv")}</section>
@@ -1559,7 +1717,7 @@ async function preview(file) {
     (g, i) => `<div class="person">
       <small>#${numbers[i]}</small>
       <div class="grow"><b>${esc(g.full_name)}</b>
-      <small>${[g.guest_code, g.department, g.phone].filter(Boolean).map(esc).join(" \xB7 ")}</small>
+      <small>${[g.guest_code, g.store_code, g.department, g.phone].filter(Boolean).map(esc).join(" \xB7 ")}</small>
       ${errors.has(i) ? `<small class="red">${esc(msg(errors.get(i)))}</small>` : ""}</div>
       ${icon(errors.has(i) ? "alert-circle" : "check")}
     </div>`
@@ -1636,6 +1794,7 @@ async function go(to, keep = false) {
   if (!["guests", "manual"].includes(to)) guests = [];
   if (!keep) {
     filter = department = search = "";
+    exactCode = false;
     offset = 0;
   }
   page = to;
@@ -1755,7 +1914,7 @@ async function act(action) {
       selected = guests[i];
       if (admin && page === "guests") return go("guest");
       return modal(
-        `<h2>${esc(selected.full_name)}</h2><p>${esc(selected.guest_code)} \xB7 ${esc(selected.department)}</p>${input("reason", t("\u0EC0\u0EAB\u0E94\u0E9C\u0EBB\u0E99\u0EC0\u0E8A\u0EB1\u0E81\u0EAD\u0EB4\u0E99\u0E94\u0EC9\u0EA7\u0E8D\u0EA1\u0EB7", "Manual check-in reason"))}${submit(t("\u0EA2\u0EB7\u0E99\u0EA2\u0EB1\u0E99", "Confirm check-in"))}`
+        `<h2>${esc(selected.full_name)}</h2><p>${guestCodes(selected)} \xB7 ${esc(selected.department)}</p>${input("reason", t("\u0EC0\u0EAB\u0E94\u0E9C\u0EBB\u0E99\u0EC0\u0E8A\u0EB1\u0E81\u0EAD\u0EB4\u0E99\u0E94\u0EC9\u0EA7\u0E8D\u0EA1\u0EB7", "Manual check-in reason"), exactCode ? t("\u0EAA\u0EB0\u0EC1\u0E81\u0E99 QR \u0E9A\u0ECD\u0EC8\u0EC4\u0E94\u0EC9", "QR unreadable") : "")}${submit(t("\u0EA2\u0EB7\u0E99\u0EA2\u0EB1\u0E99", "Confirm check-in"))}`
       );
     case "cancel":
       return dialog.close();
@@ -1777,12 +1936,8 @@ async function act(action) {
     case "print":
       return print();
     case "share": {
-      const file = new File(
-        [await (await fetch(pass.png)).blob()],
-        "pass.png",
-        { type: "image/png" }
-      );
-      if (navigator.canShare?.({ files: [file] }))
+      const file = new File([pass.blob], "pass.png", { type: "image/png" });
+      if (pass.blob && navigator.canShare?.({ files: [file] }))
         return navigator.share({ files: [file] });
     }
     case "download":
@@ -1861,7 +2016,17 @@ async function act(action) {
   }
 }
 async function submitData(data) {
+  if ("lookupCode" in data) {
+    search = data.lookupCode.trim();
+    if (!search) return;
+    exactCode = true;
+    offset = 0;
+    filter = department = "";
+    scrollTo(0, 0);
+    return go("manual", true);
+  }
   if ("search" in data) {
+    exactCode = false;
     search = data.search;
     offset = 0;
     return go(page, true);

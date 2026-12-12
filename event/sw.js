@@ -1,12 +1,10 @@
-const cache = "event-hub-pages-v1";
+const cache = "event-hub-pages-v2";
 const shell = [
   "/",
   "/index.html",
   "/style.css",
   "/app.js",
-
   "/guests.xlsx",
-
   "/excel-worker.js",
   "/192.png",
   "/512.png",
