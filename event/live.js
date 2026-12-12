@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals } from "./sheets.js?v=5.0";
+import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents } from "./sheets.js?v=5.1";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
@@ -992,6 +992,16 @@ function dashboard() {
     </section>
     ${admin ? btn("events", titles().events, "calendar", "mobile-events") : ""}`;
 }
+function rosterPreview() {
+  if (offset || search || filter || department || exactCode) return "";
+  const id = event.event_id;
+  if (recentRoster(id)) return "";
+  const prior = previousRoster(id);
+  if (!prior?.rows.length) return "";
+  return `<section inert><small>${t("ລາຍຊື່ກ່ອນອັບເດດ", "Previous list")}</small>${prior.rows.map(
+    (g) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${esc(g.full_name)}</div>`
+  ).join("")}</section>`;
+}
 function findGuests(params) {
   const { eventId, search: search2, filter: filter2, department: department2, page: page2 } = params;
   if (!page2 && search2 !== void 0 && (search2 || filter2 || department2) && search2.length <= 150 && !/[\x00-\x1f]/.test(search2)) {
@@ -1063,6 +1073,9 @@ var guestCodes = (g) => [
 function guestActions() {
   return admin && page === "guests" ? `<div class="row">${btn("new-guest", t("ເພີ່ມແຂກ", "Add guest"), "plus")}${btn("import", t("ນຳເຂົ້າ Excel / CSV", "Import Excel / CSV"), "upload", "")}</div>` : "";
 }
+function guestSearch() {
+  return `<form class="line"><input aria-label="Search" name="search" placeholder="${t("ຊື່ / ລະຫັດແຂກ / ລະຫັດຮ້ານ", "Name / guest code / store code")}" value="${esc(search)}"><button class="icon" aria-label="Search">${icon("search")}</button></form>`;
+}
 async function list(generationId) {
   const r = await findGuests({
     ...eid(),
@@ -1075,7 +1088,7 @@ async function list(generationId) {
   guests = r.rows;
   const clearList = admin && page === "guests" && r.eventTotal ? `<div class="line roster-tools"><b>${t("ແຂກທັງໝົດ", "All guests")} · ${r.eventTotal}</b>
       ${btn("delete-all", t("ລົບລາຍຊື່ທັງໝົດ", "Delete all guests"), "trash-2", "red")}</div>` : "";
-  return guestActions() + `<form class="line"><input aria-label="Search" name="search" placeholder="${t("ຊື່ / ລະຫັດແຂກ / ລະຫັດຮ້ານ", "Name / guest code / store code")}" value="${esc(search)}"><button class="icon" aria-label="Search">${icon("search")}</button></form>${filters(r.departments)}<section>${clearList}${guests.map((g, i) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${btn("person:" + i, esc(g.full_name) + `<small>${esc(g.department)} · ${guestCodes(g)}</small>`, "", "grow")}<span class="badge ${g.checked ? "green" : "amber"}">${g.checked ? arrived() : waiting()}</span>${admin && page === "guests" && !g.checked ? btn("qr:" + i, "", "qr-code", "icon").replace("<button", '<button aria-label="QR"') : ""}</div>`).join("") || empty()}<div class="line">${offset ? btn("prev", "", "chevron-left", "icon") : ""}<small>${offset * 20 + (r.total ? 1 : 0)}–${offset * 20 + guests.length} / ${r.total}</small>${offset * 20 + 20 < r.total ? btn("next", "", "chevron-right", "icon") : ""}</div></section>`;
+  return (page === "manual" ? guestSearch() : "") + `${filters(r.departments)}<section>${clearList}${guests.map((g, i) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${btn("person:" + i, esc(g.full_name) + `<small>${esc(g.department)} · ${guestCodes(g)}</small>`, "", "grow")}<span class="badge ${g.checked ? "green" : "amber"}">${g.checked ? arrived() : waiting()}</span>${admin && page === "guests" && !g.checked ? btn("qr:" + i, "", "qr-code", "icon").replace("<button", '<button aria-label="QR"') : ""}</div>`).join("") || empty()}<div class="line">${offset ? btn("prev", "", "chevron-left", "icon") : ""}<small>${offset * 20 + (r.total ? 1 : 0)}–${offset * 20 + guests.length} / ${r.total}</small>${offset * 20 + 20 < r.total ? btn("next", "", "chevron-right", "icon") : ""}</div></section>`;
 }
 async function reviewDeletion() {
   const current = generation;
@@ -1382,7 +1395,7 @@ async function go(to, keep = false) {
   if (!keep) scrollTo(0, 0);
   try {
     if (["events", "home"].includes(page) || !event && !["settings", "event"].includes(page)) {
-      const fresh = await api("events.list");
+      const fresh = page === "home" ? await homeEvents(event?.event_id) : await api("events.list");
       if (g !== generation) return;
       events = fresh;
       event = events.find((x) => x.event_id === event?.event_id) || events[0];
@@ -1393,8 +1406,15 @@ async function go(to, keep = false) {
     else {
       if (page === "scan") summary = recentStats(eid());
       if (page === "guests") {
-        main.innerHTML = header() + guestActions() + main.innerHTML;
+        main.innerHTML = header() + guestActions() + guestSearch() + '<div id="roster" class="stack" aria-busy="true">' + main.innerHTML + rosterPreview() + "</div>";
         draw();
+        const html2 = await list(g);
+        if (g !== generation) return;
+        const target = document.getElementById("roster");
+        target.innerHTML = html2;
+        target.setAttribute("aria-busy", "false");
+        draw();
+        return;
       }
       if (page === "guest" && !selected) loadVendor("qrcode").catch(() => {
       });
@@ -1724,7 +1744,7 @@ async function enter(popup) {
   try {
     await connect(popup);
     notice.textContent = t("ກຳລັງໂຫຼດຂໍ້ມູນງານ…", "Loading events…");
-    user = await api("auth.me");
+    user = await startSession();
     admin = user.role === "admin";
     await go("home");
   } catch (err) {

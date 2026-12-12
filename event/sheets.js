@@ -3,6 +3,7 @@
 const endpoint =
   "https://script.google.com/macros/s/AKfycbwQntyar3ls1lLg_BFarvv7lvsm6uPzsFCSqr6jzc0QVzS0tsf958i_5JYgFMMsTr2pRA/exec";
 let frame, popup, channel;
+let homeBatch = false;
 const inflight = new Map();
 
 function descendant(source, container) {
@@ -32,6 +33,7 @@ export function disconnect() {
   clearViews();
   channel?.close();
   channel = null;
+  homeBatch = false;
   frame?.remove();
   frame = null;
   if (popup && !popup.closed) popup.close();
@@ -72,6 +74,7 @@ export function connect(inWindow) {
       if (!descendant(e.source, inWindow ? popup : frame?.contentWindow))
         return;
       cleanup();
+      homeBatch = e.data.homeBatch === 1;
       channel = e.ports[0];
       channel.onmessage = receive;
       resolve();
@@ -111,6 +114,7 @@ let tail = Promise.resolve();
 const reads = new Map();
 const repeatable = new Set([
   "auth.me",
+  "home.open",
   "events.list",
   "guests.list",
   "dashboard.get",
@@ -140,27 +144,55 @@ function recent(key) {
   if (!channel || popup?.closed) return;
   const view = views.get(key);
   if (view && view.expires > Date.now()) return view.data;
-  if (view?.action !== "dashboard.get" || Date.now() - view.expires > 50000)
+  if (
+    !["dashboard.get", "guests.list"].includes(view?.action) ||
+    Date.now() - view.expires > 50000
+  )
     views.delete(key);
 }
 
 // For display only while a fresh request runs. Never used by scan or API calls.
-export function previousTotals(params) {
+function preview(key) {
   if (!channel || popup?.closed) return;
-  const view = views.get(viewKey("dashboard.get", params));
+  const view = views.get(key);
   if (view && Date.now() - view.expires <= 50000) return view.data;
 }
 
+export function previousTotals(params) {
+  return preview(viewKey("dashboard.get", params));
+}
+
+export function previousRoster(eventId) {
+  return preview(viewKey("guests.list", rosterParams(eventId)));
+}
+
+function rosterParams(eventId) {
+  return { eventId, search: "", department: "", filter: "", page: 0 };
+}
+
 export function recentRoster(eventId) {
-  return recent(
-    viewKey("guests.list", {
-      eventId,
-      search: "",
-      department: "",
-      filter: "",
-      page: 0,
-    }),
-  );
+  return recent(viewKey("guests.list", rosterParams(eventId)));
+}
+
+function remember(action, params, data) {
+  const key = viewKey(action, params);
+  views.delete(key);
+  if (views.size >= 24) views.delete(views.keys().next().value);
+  views.set(key, { action, data, expires: Date.now() + lifetimes.get(action) });
+}
+
+// Older deployments keep their original authenticated flow. Only use the
+// batched method after the verified Apps Script channel advertises it.
+export async function startSession() {
+  if (!homeBatch) return api("auth.me");
+  return (await api("home.open")).user;
+}
+
+export async function homeEvents(eventId) {
+  const current = recent(viewKey("events.list", {}));
+  if (current) return current;
+  if (!homeBatch) return api("events.list");
+  return (await api("home.open", eventId ? { eventId } : {})).events;
 }
 
 export function recentStats(params) {
@@ -202,9 +234,15 @@ export function api(action, params = {}, id = crypto.randomUUID()) {
   }
   const result = tail.then(run).then(
     (data) => {
-      if (lifetime && reads.get(key) === result && channel === session) {
-        if (views.size >= 24) views.delete(views.keys().next().value);
-        views.set(key, { action, data, expires: Date.now() + lifetime });
+      if (key && reads.get(key) === result && channel === session) {
+        if (action === "home.open") {
+          remember("events.list", {}, data.events);
+          if (data.eventId && data.totals) {
+            remember("dashboard.get", { eventId: data.eventId }, data.totals);
+            if (data.roster)
+              remember("guests.list", rosterParams(data.eventId), data.roster);
+          }
+        } else if (lifetime) remember(action, params, data);
       }
       return data;
     },
