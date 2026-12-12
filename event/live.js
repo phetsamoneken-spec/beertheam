@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api, connect, disconnect } from "./sheets.js?v=4.1";
+import { api, connect, disconnect } from "./sheets.js?v=4.2";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
@@ -393,7 +393,7 @@ var msg = (c) => ({
   SESSION_EXPIRED: t("ກະລຸນາເຂົ້າໃໝ່", "Session expired. Sign in again."),
   INVALID_INPUT: t("ກວດຂໍ້ມູນອີກຄັ້ງ", "Check your entries"),
   OFFLINE_PENDING: t("ຂາດການເຊື່ອມຕໍ່", "Connection lost"),
-  BUSY_RETRY: t("ລະບົບບໍ່ຫວ່າງ", "Busy. Retry shortly.")
+  BUSY_RETRY: t("Google Sheets ຍັງບໍ່ຫວ່າງ. ປິດແຖບ Event Hub ທີ່ບໍ່ໄດ້ໃຊ້ ແລ້ວລອງໃໝ່.", "Google Sheets is busy. Close unused Event Hub tabs and retry.")
 })[c] || c;
 var toastTimer;
 function notify(text, success = false) {
@@ -681,7 +681,7 @@ async function check(payload) {
   clearTimeout(timer);
   busy = true;
   nav.hidden = true;
-  main.innerHTML = '<div class="skeleton"></div>';
+  main.innerHTML = '<section class="sheet-progress" role="status">' + t("ກຳລັງໂຫຼດຂໍ້ມູນ…", "Loading…") + "</section>";
   try {
     const { action, data, id } = pending;
     result = await api(action, data, id);
@@ -821,10 +821,10 @@ async function go(to, keep = false) {
   document.documentElement.lang = lang;
   main.className = page === "home" && admin ? "home" : "";
   navigation();
-  main.innerHTML = '<div class="skeleton"></div>';
+  main.innerHTML = '<section class="sheet-progress" role="status">' + t("ກຳລັງໂຫຼດຂໍ້ມູນ…", "Loading…") + "</section>";
   if (!keep) scrollTo(0, 0);
   try {
-    if (["events", "home", "settings"].includes(page) || !events.length) {
+    if (["events", "home"].includes(page) || !event && !["settings", "event"].includes(page)) {
       const fresh = await api("events.list");
       if (g !== generation) return;
       events = fresh;
@@ -1097,6 +1097,10 @@ window.onoffline = () => notify(msg("OFFLINE_PENDING"));
 var join = document.querySelector("#join");
 var alternate = document.querySelector("#alternate");
 var notice = document.querySelector("#notice");
+window.addEventListener("sheets-wait", ({ detail }) => {
+  const target = notice.isConnected ? notice : main.querySelector(".sheet-progress");
+  if (target) target.textContent = t("ກຳລັງລໍຖ້າ Google Sheets · ລອງໃໝ່ ", "Waiting for Google Sheets · Retry ") + detail + "/3";
+});
 async function enter(popup) {
   join.disabled = alternate.disabled = true;
   notice.removeAttribute("data-error");
@@ -1111,12 +1115,13 @@ async function enter(popup) {
     disconnect();
     notice.dataset.error = "true";
     notice.textContent = {
+      BUSY_RETRY: "Google Sheets ຍັງບໍ່ຫວ່າງ. ກະລຸນາປິດແຖບ Event Hub ທີ່ບໍ່ໄດ້ໃຊ້ ແລ້ວລອງໃໝ່.",
       NO_LINK: "ຍັງເຊື່ອມຕໍ່ບໍ່ໄດ້. ກວດວ່າ Apps Script ໃຊ້ EH4 ແລ້ວ ຫຼື ລອງເຂົ້າບັນຊີ Google ໃນໜ້າຕ່າງໃໝ່.",
       BLOCKED: "ກະລຸນາອະນຸຍາດໃຫ້ເວັບນີ້ເປີດໜ້າຕ່າງໃໝ່ ແລ້ວລອງອີກຄັ້ງ.",
       FORBIDDEN: "ກະລຸນາໃຊ້ບັນຊີ Google ຂອງ Admin.",
       SCHEMA: "ກະລຸນາກວດຫົວຖັນໃນ Google Sheets."
     }[err.message] || "ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້. ກະລຸນາລອງໃໝ່.";
-    alternate.hidden = false;
+    alternate.hidden = err.message === "BUSY_RETRY";
     alternate.disabled = join.disabled = false;
   }
 }

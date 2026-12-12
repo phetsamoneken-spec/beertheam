@@ -29,6 +29,7 @@ function receive({ data }) {
 }
 
 export function disconnect() {
+  reads.clear();
   channel?.close();
   channel = null;
   frame?.remove();
@@ -91,9 +92,9 @@ export function connect(inWindow) {
   });
 }
 
-export async function api(action, params = {}, id = crypto.randomUUID()) {
+function send(action, params, id) {
   if (!channel || popup?.closed) throw Error("OFFLINE_PENDING");
-  if (inflight.has(id)) throw Error("BUSY_RETRY");
+
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => receive({ data: { id } }), 35000);
     inflight.set(id, { resolve, reject, timer });
@@ -104,6 +105,55 @@ export async function api(action, params = {}, id = crypto.randomUUID()) {
     }
   });
 }
+// The original Apps Script also takes the write lock for reads. Queue calls
+// from this tab and coordinate with other Event Hub tabs when Web Locks exist.
+let tail = Promise.resolve();
+const reads = new Map();
+const repeatable = new Set([
+  "auth.me",
+  "events.list",
+  "guests.list",
+  "dashboard.get",
+  "attendance.list",
+]);
+
+export function api(action, params = {}, id = crypto.randomUUID()) {
+  const session = channel;
+  const key = repeatable.has(action) ? JSON.stringify([action, params]) : null;
+  if (key && reads.has(key)) return reads.get(key);
+  if (!key) reads.clear();
+  const once = () => {
+    if (!session || channel !== session) throw Error("OFFLINE_PENDING");
+    return send(action, params, id);
+  };
+  async function run() {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await (navigator.locks
+          ? navigator.locks.request("beertheam-event-sheets", once)
+          : once());
+      } catch (err) {
+        // BUSY_RETRY is returned before the server starts the operation.
+        // Never automatically repeat writes after an uncertain response.
+        if (err.message !== "BUSY_RETRY" || attempt >= 3) throw err;
+        window.dispatchEvent(
+          new CustomEvent("sheets-wait", { detail: attempt + 1 }),
+        );
+        await new Promise((resolve) =>
+          setTimeout(resolve, 500 * 2 ** attempt + Math.random() * 450),
+        );
+      }
+    }
+  }
+  const result = tail.then(run);
+  const done = () => {
+    if (key && reads.get(key) === result) reads.delete(key);
+  };
+  tail = result.then(done, done);
+  if (key) reads.set(key, result);
+  return result;
+}
+
 window.addEventListener("pagehide", disconnect);
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
