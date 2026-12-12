@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents } from "./sheets.js?v=5.2";
+import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents, teamEnabled } from "./sheets.js?v=6.0";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
@@ -857,6 +857,8 @@ var status = (s) => ({
   closed: t("ປິດ", "Closed")
 })[s];
 var msg = (c) => ({
+  EMAIL_TAKEN: t("ອີເມວນີ້ມີແລ້ວ", "Email already in use"),
+  ENABLE_SHEETS: t("ເປີດ Google Sheets API ໃນ Apps Script ກ່ອນ", "Enable the Google Sheets API service in Apps Script."),
   FORBIDDEN: t("ບໍ່ມີສິດເຂົ້າ", "Access denied"),
   PASS_MISSING: t("ບໍ່ພົບບັດໃນເຄື່ອງນີ້", "Pass not on this device"),
   BAD_SETUP: t("ຂໍ້ມູນຕັ້ງຄ່າບໍ່ຖືກຕ້ອງ", "Invalid scanner setup"),
@@ -923,6 +925,7 @@ var titles = () => ({
   result: t("ຜົນການສະແກນ", "Scan result"),
   manual: t("ຄົ້ນຫາແຂກ", "Find guest"),
   reports: t("ລາຍງານ", "Reports"),
+  team: t("ສະມາຊິກ", "Members"),
   settings: t("ຕັ້ງຄ່າ", "Settings"),
   offline: msg("OFFLINE_PENDING")
 });
@@ -930,7 +933,7 @@ var home = () => t("ໜ້າຫຼັກ", "Home");
 var next = () => btn("scan", t("ສະແກນຄົນຕໍ່ໄປ", "Scan next guest"), "scan-line", "lime");
 var find = () => btn("manual", titles().manual, "search", "clear");
 function header() {
-  const desc = page === "home" ? (admin ? t("ສະບາຍດີ", "Good day") : t("ພະນັກງານ", "Staff mode")) + " · " + (admin ? user.name : event?.gate_id || "") : event?.name || "Event Hub";
+  const desc = page === "home" ? (admin ? t("ສະບາຍດີ", "Good day") : t("ພະນັກງານ", "Staff mode")) + " · " + user.name : event?.name || "Event Hub";
   return `<header>${page === "home" ? "" : btn("back", "", "chevron-left", "icon").replace("<button", '<button aria-label="Back"')}<div><div class="sub">${esc(desc)}</div><h1>${titles()[page]}</h1></div>${refreshButton()}${btn("settings", esc(user.name[0]), "", "avatar icon")}</header>`;
 }
 function navigation() {
@@ -943,12 +946,12 @@ function navigation() {
     ...admin ? [["reports", titles().reports, "chart-column"]] : [],
     ["settings", t("ເພີ່ມເຕີມ", "More"), "settings"]
   ].map(([key, label, i]) => btn(key, label, i, page === key ? "chosen" : "")).join("");
+  if (admin) nav.insertAdjacentHTML("beforeend", btn("team", titles().team, "users", page === "team" ? "chosen" : ""));
   if (admin) nav.insertAdjacentHTML("beforeend", btn("events", titles().events, "calendar", ["event", "events"].includes(page) ? "chosen" : ""));
   nav.insertAdjacentHTML("beforeend", '<div class="service"><i></i>Google Sheets</div>');
   draw();
 }
 var langBtn = () => btn("language", t("English", "ພາສາລາວ"), "languages", "clear");
-var sync = () => '<div class="line green badge sync">Google Sheets · Admin</div>';
 var options = (arr, v) => arr.map(
   ([key, label]) => `<option value="${esc(key)}" ${key === v ? "selected" : ""}>${esc(label)}</option>`
 ).join("");
@@ -1074,7 +1077,7 @@ function eventForm() {
 }
 function guestForm() {
   const v = selected || {};
-  const remove = !selected ? "" : selected.checked ? `<p>${msg("GUEST_CHECKED_IN")}</p>` : btn("delete-guest", t("ລົບແຂກ", "Delete guest"), "trash-2", "red");
+  const remove = !selected ? "" : selected.checked && !teamEnabled() ? `<p>${msg("GUEST_CHECKED_IN")}</p>` : btn("delete-guest", t("ລົບແຂກ", "Delete guest"), "trash-2", "red");
   return `<section><form>${input("full_name", t("ຊື່ເຕັມ", "Full name"), v.full_name)}${input("guest_code", t("ລະຫັດແຂກ", "Guest code"), v.guest_code)}${input("store_code", t("ລະຫັດຮ້ານ (ຖ້າມີ)", "Store code (optional)"), v.store_code, "text", false)}${input("department", t("ພະແນກ", "Department"), v.department)}${input("phone", t("ເບີໂທ", "Phone (optional)"), v.phone, "tel", false)}${submit(selected ? save() : t("ບັນທຶກ ແລະ ສ້າງ QR", "Save & generate QR"))}</form>${remove}</section>`;
 }
 var guests = [];
@@ -1349,8 +1352,102 @@ async function preview(file) {
       </section>`;
   draw();
 }
+var members;
+var managerTools = () => user?.role === "admin";
+function roleLabel(role) {
+  return role === "admin" ? "Admin" : role === "manager" ? t("ຜູ້ຈັດການ", "Manager") : t("ທີມງານ", "Staff");
+}
+function sync() {
+  return '<div class="badge green sync">' + icon("sheet") + "Google Sheets · " + roleLabel(user.role) + "</div>";
+}
 function settings() {
-  return sync() + "<section>" + langBtn() + btn("events", titles().events, "calendar") + btn("refresh", t("ໂຫຼດໃໝ່", "Refresh"), "refresh-cw", "") + btn("disconnect", t("ອອກຈາກລະບົບ", "Log out"), "log-out", "clear") + "</section>";
+  return `<section class="account"><span class="avatar">${esc(user.name[0])}</span><div><h2>${esc(user.name)}</h2>${sync()}</div></section>
+    <section>${langBtn()}${admin ? btn("team", titles().team, "users") + btn("events", titles().events, "calendar", "") : ""}
+    ${btn("refresh", t("ໂຫຼດໃໝ່", "Refresh"), "refresh-cw", "")}${btn("disconnect", t("ອອກຈາກລະບົບ", "Log out"), "log-out", "clear")}</section>`;
+}
+async function memberList(g) {
+  if (!admin) throw Error("FORBIDDEN");
+  if (!teamEnabled())
+    return `<section>${t("ກະລຸນາອັບເດດ Code.gs ເປັນ V6 ເພື່ອໃຊ້ງານລະບົບສະມາຊິກ", "Update Code.gs to V6 to manage members.")}</section>`;
+  const result2 = await api("members.list");
+  if (g !== generation) return "";
+  members = result2;
+  return `<section class="team-head"><div class="line"><h2>${members.rows.length} ${t("ສະມາຊິກ", "members")}</h2>
+    ${managerTools() ? btn("member-add", t("ເພີ່ມສະມາຊິກ", "Add member"), "user-plus") : ""}</div>
+    <p>${t("ສະເພາະ Admin ເພີ່ມ, ປ່ຽນສິດ ແລະ ລົບສະມາຊິກໄດ້", "Only the admin can add members, change access and remove members.")}</p></section>
+    <section class="member-list">${members.rows.map((m, i) => {
+    const scope = m.role === "staff" ? members.events.filter((x) => m.grants.includes(x.id)).map((x) => x.name).join(", ") || t("ຍັງບໍ່ໄດ້ມອບໝາຍ", "Unassigned") : t("ທຸກງານ", "All events");
+    return `<div class="member"><span class="avatar">${esc(m.name[0])}</span><div class="member-info"><b>${esc(m.name)}</b>
+        <small>${esc(m.email)}</small><small>${esc(scope)}</small></div>
+        <span class="badge ${m.role}">${roleLabel(m.role)}</span>
+        ${managerTools() && m.role !== "admin" ? `<div class="row">${btn("member-edit:" + i, t("ແກ້ໄຂ", "Edit"), "pencil", "clear")}${btn("member-remove:" + i, t("ລົບ", "Remove"), "trash-2", "red")}</div>` : ""}</div>`;
+  }).join("")}</section>`;
+}
+function memberDialog(action, i) {
+  if (!managerTools() || !members) throw Error("FORBIDDEN");
+  const adding = action === "member-add", removing = action === "member-remove";
+  const m = adding ? { name: "", role: "staff", grants: [] } : members.rows[i];
+  if (!m || m.role === "admin") throw Error("FORBIDDEN");
+  const heading = adding ? t("ເພີ່ມສະມາຊິກ", "Add member") : removing ? t("ລົບສະມາຊິກບໍ?", "Remove member?") : t("ແກ້ໄຂສິດ", "Edit member");
+  modal(`<h2>${heading}</h2>${adding ? input("email", t("ອີເມວຮັບລະຫັດ", "Email for sign-in codes"), "", "email") : `<b>${esc(m.email)}</b>`}
+    ${removing ? `<p>${t("ລົບບັນຊີ ແລະ ສິດເຂົ້າງານອອກຈາກ Google Sheets ທັນທີ", "This removes the account and event access from Google Sheets immediately.")}</p>
+      <button type="submit" class="red confirm-all">${t("ຢືນຢັນລົບ", "Confirm removal")}</button>` : input("name", t("ຊື່", "Name"), m.name) + `<label>${t("ສິດໃຊ້ງານ", "Role")}
+      <select name="role">${options(
+    ["staff", "manager"].map((k) => [k, roleLabel(k)]),
+    m.role
+  )}</select></label>
+      <p class="manager-note">${t("ຈັດການທຸກງານ, ແຂກ ແລະ ລາຍງານ. ເບິ່ງລາຍຊື່ສະມາຊິກໄດ້ຢ່າງດຽວ.", "Manage all events, guests and reports. Read-only member list.")}</p>
+      <div class="grants"><p>${t("ເລືອກງານໃຫ້ທີມງານກວດລາຍຊື່ ແລະ ເຊັກອິນ", "Select events for guest lookup and check-in.")}</p>
+      ${members.events.map((x) => `<label><input type="checkbox" name="grants" value="${esc(x.id)}" ${m.grants.includes(x.id) ? "checked" : ""}>${esc(x.name)}</label>`).join("") || t("ສ້າງງານກ່ອນ", "Create an event first.")}</div>
+      ${submit(save())}`}
+      <p class="form-warning" role="alert"></p>`);
+  const form = dialog.querySelector("form");
+  const role = form.elements.namedItem("role");
+  if (role) {
+    role.onchange = () => {
+      form.querySelector(".grants").hidden = role.value === "manager";
+      form.querySelector(".manager-note").hidden = role.value !== "manager";
+    };
+    role.onchange();
+  }
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const button = form.querySelector("[type=submit],button.primary");
+    if (button.disabled) return;
+    const fields = new FormData(form);
+    const data = adding ? { email: fields.get("email") } : { id: m.id };
+    const warning = form.querySelector(".form-warning");
+    if (!removing) {
+      data.role = role.value;
+      data.name = fields.get("name");
+      data.grants = role.value === "staff" ? fields.getAll("grants") : [];
+      if (role.value === "staff" && !data.grants.length) {
+        warning.textContent = t(
+          "ເລືອກຢ່າງໜ້ອຍໜຶ່ງງານ",
+          "Choose at least one event."
+        );
+        return;
+      }
+    }
+    button.disabled = true;
+    form.querySelector("[data-do=cancel]").disabled = true;
+    dialog.oncancel = (e) => e.preventDefault();
+    try {
+      await api(
+        removing ? "members.remove" : adding ? "members.add" : "members.edit",
+        data
+      );
+      notify(t("ບັນທຶກໃນ Google Sheets ແລ້ວ", "Saved to Google Sheets."), true);
+      await go("team");
+    } catch (err) {
+      warning.textContent = msg(err.message);
+    } finally {
+      button.disabled = false;
+      form.querySelector("[data-do=cancel]").disabled = false;
+      dialog.oncancel = null;
+    }
+  };
 }
 function modal(html) {
   dialog.innerHTML = "<form>" + html + btn("cancel", t("ຍົກເລີກ", "Cancel"), "", "clear") + "</form>";
@@ -1382,6 +1479,7 @@ function poll() {
   }, delay);
 }
 function renderSummary() {
+  main.removeAttribute("data-screen");
   main.innerHTML = header() + (page === "home" ? dashboard() : reports());
   draw();
 }
@@ -1399,14 +1497,16 @@ async function go(to, keep = false) {
     exactCode = false;
     offset = 0;
   }
+  if (to !== "team") members = null;
   page = to;
+  main.dataset.screen = page;
   document.documentElement.lang = lang;
-  main.className = page === "home" && admin ? "home" : "";
+  main.className = page === "home" ? admin ? "home" : "home staff-home" : "";
   navigation();
   main.innerHTML = '<section class="sheet-progress" role="status">' + t("ກຳລັງໂຫຼດຂໍ້ມູນ…", "Loading…") + "</section>";
   if (!keep) scrollTo(0, 0);
   try {
-    if (["events", "home"].includes(page) || !event && !["settings", "event"].includes(page)) {
+    if (["events", "home"].includes(page) || !event && !["settings", "event", "team"].includes(page)) {
       const fresh = page === "home" ? await homeEvents(event?.event_id) : await api("events.list");
       if (g !== generation) return;
       events = fresh;
@@ -1414,7 +1514,7 @@ async function go(to, keep = false) {
     }
     let html;
     if (!event && !["events", "event", "settings", "team"].includes(page))
-      html = '<section class="first-event"><h2>' + t("ຍັງບໍ່ມີງານ", "No events yet") + "</h2><p>" + t("ສ້າງງານທຳອິດເພື່ອເພີ່ມແຂກ ແລະ ອອກບັດ QR.", "Create your first event to add guests and issue QR passes.") + "</p>" + btn("new-event", t("ສ້າງງານ", "Create event"), "plus") + "</section>";
+      html = !admin ? '<section class="first-event"><h2>' + t("ຍັງບໍ່ມີງານທີ່ເປີດໃຫ້ທ່ານ", "No open events assigned") + "</h2>" + btn("refresh", t("ໂຫຼດໃໝ່", "Refresh"), "refresh-cw") + "</section>" : '<section class="first-event"><h2>' + t("ຍັງບໍ່ມີງານ", "No events yet") + "</h2><p>" + t("ສ້າງງານທຳອິດເພື່ອເພີ່ມແຂກ ແລະ ອອກບັດ QR.", "Create your first event to add guests and issue QR passes.") + "</p>" + btn("new-event", t("ສ້າງງານ", "Create event"), "plus") + "</section>";
     else {
       if (page === "scan") summary = recentStats(eid());
       if (page === "guests") {
@@ -1462,7 +1562,8 @@ async function go(to, keep = false) {
         result: outcome,
         offline,
         reports,
-        settings
+        settings,
+        team: memberList
       }[page](g);
     }
     if (g !== generation) return;
@@ -1494,13 +1595,20 @@ async function act(action) {
     case "language":
       lang = lang === "lo" ? "en" : "lo";
       return go(page);
+    case "member-add":
+    case "member-edit":
+    case "member-remove":
+      return memberDialog(k, i);
     case "disconnect":
       clearTimeout(timer);
       ++generation;
       stopCamera();
+      const wasMember = user.role !== "admin";
       user = null;
       nav.hidden = true;
       main.replaceChildren();
+      if (wasMember) await api("team.logout").catch(() => {
+      });
       disconnect();
       return location.reload();
     case "scan-stats": {
@@ -1738,40 +1846,76 @@ var join = document.querySelector("#join");
 var alternate = document.querySelector("#alternate");
 var notice = document.querySelector("#notice");
 var locale = $("#locale");
+var ownerTab = $("#owner-tab");
+var teamTab = $("#team-tab");
+var memberLogin = $("#member-login");
+var memberEmail = $("#member-email");
+var otp = $("#otp");
+var memberSubmit = $("#member-submit");
+var restart = $("#restart");
 var labels = [
+  ["#team-tab", teamTab.textContent, "Manager & staff"],
+  ["#email-label", $("#email-label").textContent, "Member email"],
+  ["#otp-label", $("#otp-label").textContent, "Six-digit code from your email"],
+  ["#restart", restart.textContent, "Change email or request a new code"],
   ["#locale span", "English", "ພາສາລາວ"],
   ["#greeting", $("#greeting").textContent, "Log in"],
   ["#intro", $("#intro").textContent, "Use the event organizer’s Google account to access Event Hub."],
   ["#join span", $("#join span").textContent, "Sign in with Google"],
   ["#alternate span", $("#alternate span").textContent, "Sign in in a new window"],
-  [".sign-in small span", $(".sign-in small span").textContent, "Administrator access only"]
+  [".sign-in small span", $(".sign-in small span").textContent, "Authorized accounts only"]
 ];
 locale.onclick = () => {
   lang = lang === "lo" ? "en" : "lo";
   document.documentElement.lang = lang;
   document.title = t("ເຂົ້າສູ່ລະບົບ", "Log in") + " · Event Hub";
   for (const [selector, lo, en] of labels) $(selector).textContent = t(lo, en);
+  updateLogin();
 };
 window.addEventListener("sheets-wait", ({ detail }) => {
   const target = notice.isConnected ? notice : main.querySelector(".sheet-progress");
   if (target) target.textContent = t("ກຳລັງລໍຖ້າ Google Sheets · ລອງໃໝ່ ", "Waiting for Google Sheets · Retry ") + detail + "/3";
 });
 async function enter(popup) {
-  locale.disabled = join.disabled = alternate.disabled = true;
+  lockLogin(true);
   notice.removeAttribute("data-error");
   notice.textContent = popup ? t("ເປີດໜ້າຕ່າງ Google ຄ້າງໄວ້ ແລ້ວກັບມາໜ້ານີ້.", "Keep the Google window open and return here.") : t("ກຳລັງກວດບັນຊີ Google…", "Checking Google account…");
   try {
-    await connect(popup);
+    const member = !memberLogin.hidden;
+    if (!member || otp.disabled) await connect(popup, member);
+    if (member) {
+      if (!teamEnabled()) throw Error("UPDATE");
+      const email = memberEmail.value.trim();
+      if (otp.disabled) {
+        await api("team.request", { email });
+        memberEmail.readOnly = true;
+        otp.disabled = false;
+        notice.dataset.error = "false";
+        notice.textContent = t("ຖ້າມີສິດ ຈະໄດ້ຮັບລະຫັດທີ່ໃຊ້ໄດ້ 5 ນາທີ. ກວດເບິ່ງອີເມວ.", "If invited, check your inbox for a code valid for 5 minutes.");
+        lockLogin(false);
+        updateLogin();
+        otp.focus();
+        return;
+      }
+      await api("team.verify", { email, code: otp.value });
+      otp.value = "";
+    }
     notice.textContent = t("ກຳລັງໂຫຼດຂໍ້ມູນງານ…", "Loading events…");
     const profile = await startSession();
-    if (!["admin", "staff"].includes(profile?.role) || typeof profile.name !== "string")
+    if (!(member ? ["manager", "staff"] : ["admin"]).includes(profile?.role) || typeof profile.name !== "string")
       throw Error("FORBIDDEN");
     user = profile;
     document.title = "Event Hub";
-    admin = user.role === "admin";
+    admin = user.role !== "staff";
     await go("home");
   } catch (err) {
-    disconnect();
+    if (err.message !== "BAD_OTP") {
+      disconnect();
+      otp.disabled = true;
+      memberEmail.readOnly = false;
+    }
+    otp.value = "";
+    updateLogin();
     notice.dataset.error = "true";
     notice.textContent = {
       BUSY_RETRY: "Google Sheets ຍັງບໍ່ຫວ່າງ. ກະລຸນາປິດແຖບ Event Hub ທີ່ບໍ່ໄດ້ໃຊ້ ແລ້ວລອງໃໝ່.",
@@ -1789,13 +1933,64 @@ async function enter(popup) {
       FORBIDDEN: "Sign in with the administrator’s Google account.",
       SCHEMA: "Check the column headers in Google Sheets."
     }[err.message] || "Unable to load the data. Try again.";
-    locale.disabled = alternate.disabled = join.disabled = false;
+    if (!memberLogin.hidden) {
+      const special = {
+        BAD_OTP: t("ລະຫັດບໍ່ຖືກ ຫຼື ໝົດອາຍຸ. ກວດອີເມວ ຫຼື ຂໍໃໝ່.", "Invalid or expired code. Check your email or request another."),
+        UPDATE: t("Admin ຕ້ອງອັບເດດ Code.gs V6 ກ່ອນ", "Ask the admin to install Code.gs V6."),
+        RATE_LIMIT: t("ກະລຸນາລໍຖ້າກ່ອນຂໍລະຫັດໃໝ່", "Please wait before requesting another code."),
+        FORBIDDEN: msg("FORBIDDEN")
+      };
+      notice.textContent = special[err.message] || notice.textContent;
+    }
+    lockLogin(false);
   }
 }
+function lockLogin(value) {
+  for (const el of [ownerTab, teamTab, memberSubmit, locale, join, alternate, restart]) el.disabled = value;
+  memberEmail.readOnly = value || !otp.disabled;
+  otp.readOnly = value;
+}
+function updateLogin() {
+  const member = !memberLogin.hidden;
+  join.hidden = member;
+  $("#intro").hidden = member;
+  alternate.hidden = !otp.disabled;
+  $("#otp-field").hidden = restart.hidden = otp.disabled;
+  memberSubmit.textContent = otp.disabled ? t("ຂໍລະຫັດທາງອີເມວ", "Send sign-in code") : t("ຢືນຢັນລະຫັດ", "Verify code");
+  $("#alternate span").textContent = member ? t("ຂໍລະຫັດຜ່ານໜ້າຕ່າງໃໝ່", "Request code in a new window") : t("ເຂົ້າບັນຊີ Google ໃນໜ້າຕ່າງໃໝ່", "Sign in in a new window");
+  teamTab.setAttribute("aria-pressed", String(member));
+  ownerTab.setAttribute("aria-pressed", String(!member));
+}
+function switchLogin(member) {
+  disconnect();
+  otp.disabled = true;
+  otp.value = "";
+  memberEmail.readOnly = false;
+  memberLogin.hidden = !member;
+  notice.textContent = "";
+  updateLogin();
+}
+window.addEventListener("session-ended", () => {
+  if (user) {
+    nav.hidden = true;
+    main.replaceChildren();
+    disconnect();
+    location.reload();
+  }
+});
 if (window.top === window) {
+  ownerTab.onclick = () => switchLogin(false);
+  teamTab.onclick = restart.onclick = () => switchLogin(true);
+  memberLogin.onsubmit = (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!memberSubmit.disabled) enter(false);
+  };
   join.disabled = alternate.disabled = false;
   join.onclick = () => enter(false);
-  alternate.onclick = () => enter(true);
+  alternate.onclick = () => {
+    if (memberLogin.hidden || memberLogin.reportValidity()) enter(true);
+  };
 } else {
   notice.textContent = "ເປີດ Event Hub ໃນແຖບໃໝ່";
 }

@@ -4,6 +4,10 @@ const endpoint =
   "https://script.google.com/macros/s/AKfycbwQntyar3ls1lLg_BFarvv7lvsm6uPzsFCSqr6jzc0QVzS0tsf958i_5JYgFMMsTr2pRA/exec";
 let frame, popup, channel;
 let homeBatch = false;
+let teamVersion = 0;
+export function teamEnabled() {
+  return teamVersion === 6;
+}
 const inflight = new Map();
 
 function descendant(source, container) {
@@ -34,6 +38,7 @@ export function disconnect() {
   channel?.close();
   channel = null;
   homeBatch = false;
+  teamVersion = 0;
   frame?.remove();
   frame = null;
   if (popup && !popup.closed) popup.close();
@@ -41,12 +46,13 @@ export function disconnect() {
   for (const id of inflight.keys()) receive({ data: { id } });
 }
 
-export function connect(inWindow) {
+export function connect(inWindow, member = false) {
   if (window !== window.top) throw Error("FRAME");
   disconnect();
   const key = crypto.randomUUID().replaceAll("-", "");
   const url = new URL(endpoint);
   url.searchParams.set("ehpages", key);
+  if (member) url.searchParams.set("member", "1");
   if (inWindow) url.searchParams.set("mode", "popup");
   return new Promise((resolve, reject) => {
     let closeWatch;
@@ -76,6 +82,7 @@ export function connect(inWindow) {
       if (!descendant(e.source, inWindow ? popup : frame?.contentWindow))
         return;
       cleanup();
+      teamVersion = e.data.teamVersion || 0;
       homeBatch = e.data.homeBatch === 1;
       channel = e.ports[0];
       channel.onmessage = receive;
@@ -254,9 +261,13 @@ export function api(action, params = {}, id = crypto.randomUUID()) {
     (err) => {
       if (
         channel === session &&
-        ["FORBIDDEN", "OFFLINE_PENDING"].includes(err.message)
+        ["FORBIDDEN", "SESSION_EXPIRED", "OFFLINE_PENDING"].includes(
+          err.message,
+        )
       )
         clearViews();
+      if (channel === session && err.message === "SESSION_EXPIRED")
+        window.dispatchEvent(new CustomEvent("session-ended"));
       throw err;
     },
   );
