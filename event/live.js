@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api, connect, disconnect, clearViews, recentStats } from "./sheets.js?v=4.3";
+import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals } from "./sheets.js?v=5.0";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
@@ -303,6 +303,491 @@ async function startCamera(video, submit2) {
   frame = requestAnimationFrame(tick);
 }
 
+// node_modules/lucide/dist/esm/createElement.js
+var createElement = (tag, attrs, children = []) => {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.keys(attrs).forEach((name) => {
+    element.setAttribute(name, String(attrs[name]));
+  });
+  if (children.length) {
+    children.forEach((child) => {
+      const childElement = createElement(...child);
+      element.appendChild(childElement);
+    });
+  }
+  return element;
+};
+var createElement$1 = ([tag, attrs, children]) => createElement(tag, attrs, children);
+
+// node_modules/lucide/dist/esm/defaultAttributes.js
+var defaultAttributes = {
+  xmlns: "http://www.w3.org/2000/svg",
+  width: 24,
+  height: 24,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  "stroke-width": 2,
+  "stroke-linecap": "round",
+  "stroke-linejoin": "round"
+};
+
+// node_modules/lucide/dist/esm/icons/arrow-right.js
+var ArrowRight = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M5 12h14" }],
+    ["path", { d: "m12 5 7 7-7 7" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/calendar.js
+var Calendar = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M8 2v4" }],
+    ["path", { d: "M16 2v4" }],
+    ["rect", { width: "18", height: "18", x: "3", y: "4", rx: "2" }],
+    ["path", { d: "M3 10h18" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/camera.js
+var Camera = [
+  "svg",
+  defaultAttributes,
+  [
+    [
+      "path",
+      {
+        d: "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"
+      }
+    ],
+    ["circle", { cx: "12", cy: "13", r: "3" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/chart-column.js
+var ChartColumn = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M3 3v16a2 2 0 0 0 2 2h16" }],
+    ["path", { d: "M18 17V9" }],
+    ["path", { d: "M13 17V5" }],
+    ["path", { d: "M8 17v-3" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/check.js
+var Check = ["svg", defaultAttributes, [["path", { d: "M20 6 9 17l-5-5" }]]];
+
+// node_modules/lucide/dist/esm/icons/chevron-down.js
+var ChevronDown = ["svg", defaultAttributes, [["path", { d: "m6 9 6 6 6-6" }]]];
+
+// node_modules/lucide/dist/esm/icons/chevron-left.js
+var ChevronLeft = ["svg", defaultAttributes, [["path", { d: "m15 18-6-6 6-6" }]]];
+
+// node_modules/lucide/dist/esm/icons/chevron-right.js
+var ChevronRight = ["svg", defaultAttributes, [["path", { d: "m9 18 6-6-6-6" }]]];
+
+// node_modules/lucide/dist/esm/icons/circle-alert.js
+var CircleAlert = [
+  "svg",
+  defaultAttributes,
+  [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["line", { x1: "12", x2: "12", y1: "8", y2: "12" }],
+    ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/circle-check-big.js
+var CircleCheckBig = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M21.801 10A10 10 0 1 1 17 3.335" }],
+    ["path", { d: "m9 11 3 3L22 4" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/clock.js
+var Clock = [
+  "svg",
+  defaultAttributes,
+  [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["polyline", { points: "12 6 12 12 16 14" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/cloud-off.js
+var CloudOff = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "m2 2 20 20" }],
+    ["path", { d: "M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193" }],
+    ["path", { d: "M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/copy.js
+var Copy = [
+  "svg",
+  defaultAttributes,
+  [
+    ["rect", { width: "14", height: "14", x: "8", y: "8", rx: "2", ry: "2" }],
+    ["path", { d: "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/download.js
+var Download = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }],
+    ["polyline", { points: "7 10 12 15 17 10" }],
+    ["line", { x1: "12", x2: "12", y1: "15", y2: "3" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/globe.js
+var Globe = [
+  "svg",
+  defaultAttributes,
+  [
+    ["circle", { cx: "12", cy: "12", r: "10" }],
+    ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" }],
+    ["path", { d: "M2 12h20" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/house.js
+var House = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" }],
+    [
+      "path",
+      {
+        d: "M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"
+      }
+    ]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/image.js
+var Image = [
+  "svg",
+  defaultAttributes,
+  [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" }],
+    ["circle", { cx: "9", cy: "9", r: "2" }],
+    ["path", { d: "m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/languages.js
+var Languages = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "m5 8 6 6" }],
+    ["path", { d: "m4 14 6-6 2-3" }],
+    ["path", { d: "M2 5h12" }],
+    ["path", { d: "M7 2h1" }],
+    ["path", { d: "m22 22-5-10-5 10" }],
+    ["path", { d: "M14 18h6" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/log-out.js
+var LogOut = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" }],
+    ["polyline", { points: "16 17 21 12 16 7" }],
+    ["line", { x1: "21", x2: "9", y1: "12", y2: "12" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/map-pin.js
+var MapPin = [
+  "svg",
+  defaultAttributes,
+  [
+    [
+      "path",
+      {
+        d: "M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"
+      }
+    ],
+    ["circle", { cx: "12", cy: "10", r: "3" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/pencil.js
+var Pencil = [
+  "svg",
+  defaultAttributes,
+  [
+    [
+      "path",
+      {
+        d: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"
+      }
+    ],
+    ["path", { d: "m15 5 4 4" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/plus.js
+var Plus = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M5 12h14" }],
+    ["path", { d: "M12 5v14" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/printer.js
+var Printer = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" }],
+    ["path", { d: "M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6" }],
+    ["rect", { x: "6", y: "14", width: "12", height: "8", rx: "1" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/qr-code.js
+var QrCode = [
+  "svg",
+  defaultAttributes,
+  [
+    ["rect", { width: "5", height: "5", x: "3", y: "3", rx: "1" }],
+    ["rect", { width: "5", height: "5", x: "16", y: "3", rx: "1" }],
+    ["rect", { width: "5", height: "5", x: "3", y: "16", rx: "1" }],
+    ["path", { d: "M21 16h-3a2 2 0 0 0-2 2v3" }],
+    ["path", { d: "M21 21v.01" }],
+    ["path", { d: "M12 7v3a2 2 0 0 1-2 2H7" }],
+    ["path", { d: "M3 12h.01" }],
+    ["path", { d: "M12 3h.01" }],
+    ["path", { d: "M12 16v.01" }],
+    ["path", { d: "M16 12h1" }],
+    ["path", { d: "M21 12v.01" }],
+    ["path", { d: "M12 21v-1" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/refresh-cw.js
+var RefreshCw = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" }],
+    ["path", { d: "M21 3v5h-5" }],
+    ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" }],
+    ["path", { d: "M8 16H3v5" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/scan-line.js
+var ScanLine = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M3 7V5a2 2 0 0 1 2-2h2" }],
+    ["path", { d: "M17 3h2a2 2 0 0 1 2 2v2" }],
+    ["path", { d: "M21 17v2a2 2 0 0 1-2 2h-2" }],
+    ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }],
+    ["path", { d: "M7 12h10" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/scan.js
+var Scan = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M3 7V5a2 2 0 0 1 2-2h2" }],
+    ["path", { d: "M17 3h2a2 2 0 0 1 2 2v2" }],
+    ["path", { d: "M21 17v2a2 2 0 0 1-2 2h-2" }],
+    ["path", { d: "M7 21H5a2 2 0 0 1-2-2v-2" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/search.js
+var Search = [
+  "svg",
+  defaultAttributes,
+  [
+    ["circle", { cx: "11", cy: "11", r: "8" }],
+    ["path", { d: "m21 21-4.3-4.3" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/settings.js
+var Settings = [
+  "svg",
+  defaultAttributes,
+  [
+    [
+      "path",
+      {
+        d: "M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+      }
+    ],
+    ["circle", { cx: "12", cy: "12", r: "3" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/share-2.js
+var Share2 = [
+  "svg",
+  defaultAttributes,
+  [
+    ["circle", { cx: "18", cy: "5", r: "3" }],
+    ["circle", { cx: "6", cy: "12", r: "3" }],
+    ["circle", { cx: "18", cy: "19", r: "3" }],
+    ["line", { x1: "8.59", x2: "15.42", y1: "13.51", y2: "17.49" }],
+    ["line", { x1: "15.41", x2: "8.59", y1: "6.51", y2: "10.49" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/sheet.js
+var Sheet = [
+  "svg",
+  defaultAttributes,
+  [
+    ["rect", { width: "18", height: "18", x: "3", y: "3", rx: "2", ry: "2" }],
+    ["line", { x1: "3", x2: "21", y1: "9", y2: "9" }],
+    ["line", { x1: "3", x2: "21", y1: "15", y2: "15" }],
+    ["line", { x1: "9", x2: "9", y1: "9", y2: "21" }],
+    ["line", { x1: "15", x2: "15", y1: "9", y2: "21" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/shield-check.js
+var ShieldCheck = [
+  "svg",
+  defaultAttributes,
+  [
+    [
+      "path",
+      {
+        d: "M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"
+      }
+    ],
+    ["path", { d: "m9 12 2 2 4-4" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/tickets.js
+var Tickets = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "m4.5 8 10.58-5.06a1 1 0 0 1 1.342.488L18.5 8" }],
+    ["path", { d: "M6 10V8" }],
+    ["path", { d: "M6 14v1" }],
+    ["path", { d: "M6 19v2" }],
+    ["rect", { x: "2", y: "8", width: "20", height: "13", rx: "2" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/trash-2.js
+var Trash2 = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M3 6h18" }],
+    ["path", { d: "M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" }],
+    ["path", { d: "M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" }],
+    ["line", { x1: "10", x2: "10", y1: "11", y2: "17" }],
+    ["line", { x1: "14", x2: "14", y1: "11", y2: "17" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/triangle-alert.js
+var TriangleAlert = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" }],
+    ["path", { d: "M12 9v4" }],
+    ["path", { d: "M12 17h.01" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/upload.js
+var Upload = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" }],
+    ["polyline", { points: "17 8 12 3 7 8" }],
+    ["line", { x1: "12", x2: "12", y1: "3", y2: "15" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/user-plus.js
+var UserPlus = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }],
+    ["circle", { cx: "9", cy: "7", r: "4" }],
+    ["line", { x1: "19", x2: "19", y1: "8", y2: "14" }],
+    ["line", { x1: "22", x2: "16", y1: "11", y2: "11" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/users.js
+var Users = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }],
+    ["circle", { cx: "9", cy: "7", r: "4" }],
+    ["path", { d: "M22 21v-2a4 4 0 0 0-3-3.87" }],
+    ["path", { d: "M16 3.13a4 4 0 0 1 0 7.75" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/x.js
+var X = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M18 6 6 18" }],
+    ["path", { d: "m6 6 12 12" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/zap.js
+var Zap = [
+  "svg",
+  defaultAttributes,
+  [
+    [
+      "path",
+      {
+        d: "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z"
+      }
+    ]
+  ]
+];
+
 // public/live-app.js
 var $ = (s) => document.querySelector(s);
 var main = $("main");
@@ -342,7 +827,17 @@ var date = (x) => (/* @__PURE__ */ new Date(x + "T00:00:00+07:00")).toLocaleDate
   timeZone: "Asia/Vientiane",
   dateStyle: "medium"
 });
-var draw = () => lucide.createIcons();
+var symbols = { Scan, ScanLine, Search, ChevronLeft, Settings, House, Users, ChartColumn, Languages, CheckCircle: CircleCheckBig, Clock, RefreshCw, Camera, Calendar, Download, Check, Plus, Pencil, Trash2, Upload, QrCode, ChevronRight, Sheet, Image, Copy, Zap, X, TriangleAlert, CloudOff, Share2, Printer, AlertCircle: CircleAlert, LogOut, Tickets, Globe, ArrowRight, ShieldCheck, MapPin, ChevronDown, UserPlus };
+function draw() {
+  for (const target of document.querySelectorAll("i[data-lucide]")) {
+    const id = target.dataset.lucide.replace(/(^|-)(.)/g, (_, prefix, c) => c.toUpperCase());
+    if (!Object.hasOwn(symbols, id)) continue;
+    const svg = createElement$1(symbols[id]);
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", target.className);
+    target.replaceWith(svg);
+  }
+}
 var eid = () => ({ eventId: event?.event_id });
 var status = (s) => ({
   open: t("ເປີດ", "Open"),
@@ -405,7 +900,7 @@ function notify(text, success = false) {
   toastTimer = setTimeout(() => el.hidden = true, 4500);
 }
 var titles = () => ({
-  home: admin ? "Event Hub." : t("ເຊັກອິນ", "Check in."),
+  home: admin ? t("ພາບລວມງານ", "Event overview") : t("ເຊັກອິນ", "Check in."),
   events: t("ງານ", "Events"),
   event: t("ຂໍ້ມູນງານ", "Event details"),
   guests: t("ແຂກ", "Guests"),
@@ -429,13 +924,16 @@ function header() {
 function navigation() {
   nav.hidden = !user || !!pending;
   if (!user) return;
-  nav.innerHTML = [
+  nav.innerHTML = '<div class="wordmark"><i data-lucide="tickets"></i>Event Hub</div>' + [
     ["home", home(), "house"],
     ["guests", titles().guests, "users"],
     ["scan", t("ສະແກນ", "Scan"), "scan-line"],
     ...admin ? [["reports", titles().reports, "chart-column"]] : [],
     ["settings", t("ເພີ່ມເຕີມ", "More"), "settings"]
   ].map(([key, label, i]) => btn(key, label, i, page === key ? "chosen" : "")).join("");
+  if (admin) nav.insertAdjacentHTML("beforeend", btn("events", titles().events, "calendar", ["event", "events"].includes(page) ? "chosen" : ""));
+  nav.insertAdjacentHTML("beforeend", '<div class="service"><i></i>Google Sheets</div>');
+  draw();
 }
 var langBtn = () => btn("language", t("English", "ພາສາລາວ"), "languages", "clear");
 var sync = () => '<div class="line green badge sync">Google Sheets · Admin</div>';
@@ -464,11 +962,64 @@ function chart() {
   return `<section><div class="line"><h3>${t("ຈຳນວນຕາມເວລາ", "Arrival activity")}</h3>${btn("refresh", t("ໂຫຼດໃໝ່", "Refresh"), "refresh-cw", "clear")}</div><div class="chart">${hours.map((n, i) => `<div role="img" aria-label="${i}:00 · ${n}" title="${i}:00 · ${n}" class="${n === max ? "peak" : ""}" style="height:${n * 100 / max}%"></div>`).join("")}</div><small class="line"><span>00:00</span><span>12:00</span>23:00</small></section>`;
 }
 var empty = () => `<p>${t("ບໍ່ມີຂໍ້ມູນ", "No records yet")}</p>`;
+function eventStrip() {
+  return `<section class="event-strip">
+    <div>
+      <div class="event-status ${esc(event.status)}"><i></i>${status(event.status)}</div>
+      <div class="choose"><select aria-label="${titles().events}" id="choose">${options(events.map((x) => [x.event_id, x.name]), event.event_id)}</select>${icon("chevron-down")}</div>
+      <div class="details"><span>${icon("calendar")}${date(event.event_date)}</span><span>${icon("map-pin")}${esc(event.venue)}</span></div>
+    </div>
+    ${btn("scan", t("ສະແກນ QR", "Scan QR"), "scan-line", "lime")}
+  </section>`;
+}
 function dashboard() {
-  const latest = `<section><h3>${t("ເຊັກອິນຫຼ້າສຸດ", "Latest arrivals")}</h3>${summary.latest.map((g) => `<div class="line"><b>${esc(g.full_name)}</b><small>${time(g.checked)}</small></div>`).join("") || empty()}</section>`;
-  if (!admin)
-    return sync() + hero() + btn("scan", t("ເລີ່ມສະແກນ", "Start scanning"), "scan-line", "lime") + '<div class="grid">' + stats() + "</div>" + latest + find() + btn("refresh", t("ໂຫຼດໃໝ່", "Refresh"), "refresh-cw", "");
-  return hero() + `<div class="grid"><button data-do="scan" class="tile scan blue">${icon("scan-line")}<h2>${titles().scan}</h2><small>${t("ເຊັກອິນດ່ວນ", "Fast check-in")}</small><span class="button primary">${icon("camera")} ${t("ເປີດກ້ອງ", "Open scanner")}</span></button>${stats()}${btn("guests", titles().guests, "users", "tile")}${btn("reports", titles().reports, "chart-column", "tile")}</div>${chart()}${latest}<div class="row wide">${btn("events", titles().events, "calendar", "")}</div>`;
+  const percent = summary.total ? Math.round(100 * summary.count / summary.total) : 0;
+  return eventStrip() + `
+    <section class="hero totals">
+      <div class="metric"><div class="symbol">${icon("users")}</div><div><small>${t("ແຂກທັງໝົດ", "All guests")}</small><b>${summary.total}</b></div></div>
+      <div class="metric"><div class="symbol green">${icon("check-circle")}</div><div><small>${arrived()}</small><strong>${summary.count}</strong></div></div>
+      <div class="metric"><div class="symbol amber">${icon("clock")}</div><div><small>${waiting()}</small><b>${summary.total - summary.count}</b></div></div>
+      <div class="rate"><div class="line"><small>${t("ອັດຕາການເຂົ້າຮ່ວມ", "Attendance rate")}</small><b>${percent}%</b></div><progress max="100" value="${percent}"></progress></div>
+    </section>
+    <div class="shortcuts">
+      ${btn("guests", titles().guests, "users", "")}
+      ${admin ? btn("new-guest", t("ເພີ່ມແຂກ", "Add guest"), "user-plus", "") + btn("import", t("ນຳເຂົ້າ Excel", "Import Excel"), "sheet", "") : find()}
+    </div>
+    ${admin ? chart() : ""}
+    <section class="latest">
+      <div class="line"><h3>${t("ເຊັກອິນຫຼ້າສຸດ", "Latest arrivals")}</h3>${admin ? btn("reports", titles().reports, "chart-column", "clear") : ""}</div>
+      ${summary.latest.map((x) => `<div class="arrival"><span class="avatar">${esc(x.full_name[0])}</span><b>${esc(x.full_name)}</b><small>${time(x.checked)}</small></div>`).join("") || `<div class="no-data">${icon("clock")}${t("ຍັງບໍ່ມີການເຊັກອິນ", "No check-ins yet")}</div>`}
+    </section>
+    ${admin ? btn("events", titles().events, "calendar", "mobile-events") : ""}`;
+}
+function findGuests(params) {
+  const { eventId, search: search2, filter: filter2, department: department2, page: page2 } = params;
+  if (!page2 && search2 !== void 0 && (search2 || filter2 || department2) && search2.length <= 150 && !/[\x00-\x1f]/.test(search2)) {
+    const all = recentRoster(eventId);
+    if (all && all.rows.length === all.eventTotal) {
+      const needle = search2.trim().toLowerCase();
+      const rows2 = all.rows.filter((g) => (!department2 || g.department === department2) && (!filter2 || filter2 === (g.checked ? "arrived" : "pending")) && [g.full_name, g.guest_code, g.store_code].join(" ").toLowerCase().includes(needle));
+      return { ...all, rows: rows2, total: rows2.length };
+    }
+  }
+  return api("guests.list", params);
+}
+var vendors = /* @__PURE__ */ new Map();
+function loadVendor(name) {
+  if (!vendors.has(name)) {
+    vendors.set(name, new Promise((resolve, reject) => {
+      const el = document.createElement("script");
+      el.src = "./vendor/" + name + ".js";
+      el.onload = () => resolve();
+      el.onerror = () => {
+        vendors.delete(name);
+        el.remove();
+        reject(Error("OFFLINE_PENDING"));
+      };
+      document.head.append(el);
+    }));
+  }
+  return vendors.get(name);
 }
 function reports() {
   return hero() + chart() + `<section><h3>${t("ຕາມພະແນກ", "By department")}</h3>${summary.departments.map((d) => `<div><div class="line">${esc(d.name)}<b>${d.count} / ${d.total}</b></div><progress max="${d.total}" value="${d.count}"></progress></div>`).join("") || empty()}${filters(summary.allDepartments)}${btn("export", t("ສົ່ງອອກ CSV", "Export filtered CSV"), "download")}</section>`;
@@ -513,7 +1064,7 @@ function guestActions() {
   return admin && page === "guests" ? `<div class="row">${btn("new-guest", t("ເພີ່ມແຂກ", "Add guest"), "plus")}${btn("import", t("ນຳເຂົ້າ Excel / CSV", "Import Excel / CSV"), "upload", "")}</div>` : "";
 }
 async function list(generationId) {
-  const r = await api("guests.list", {
+  const r = await findGuests({
     ...eid(),
     ...exactCode ? { code: search } : { search },
     department,
@@ -600,6 +1151,7 @@ async function processFile(input2, file) {
     if (photo) {
       if (!file.type.startsWith("image/")) throw Error("BAD_IMAGE");
       stopCamera();
+      await loadVendor("jsQR");
       const token = await readImage(file).catch(() => {
         throw Error("BAD_IMAGE");
       });
@@ -720,7 +1272,8 @@ function download(url, name) {
   link.download = name;
   link.click();
 }
-function csv(data) {
+async function csv(data) {
+  await loadVendor("papaparse.min");
   const url = URL.createObjectURL(
     new Blob(
       [
@@ -747,6 +1300,7 @@ async function preview(file) {
   const pane = $("#preview");
   rows = batch = null;
   pane.replaceChildren();
+  if (/\.csv$/i.test(file.name)) await loadVendor("papaparse.min");
   const { rows: parsed, numbers } = await readGuests(file);
   if (!pane.isConnected) return;
   const v = await api("guests.importPreview", { ...eid(), rows: parsed });
@@ -840,6 +1394,19 @@ async function go(to, keep = false) {
       if (page === "scan") summary = recentStats(eid());
       if (page === "guests") {
         main.innerHTML = header() + guestActions() + main.innerHTML;
+        draw();
+      }
+      if (page === "guest" && !selected) loadVendor("qrcode").catch(() => {
+      });
+      if (page === "home" && !recentStats(eid())) {
+        summary = previousTotals(eid());
+        const pendingInfo = main.innerHTML;
+        main.innerHTML = header() + (summary ? dashboard() : eventStrip()) + pendingInfo;
+        if (summary) {
+          const note = main.querySelector(".sheet-progress");
+          note.textContent = t("ກຳລັງອັບເດດ", "Updating");
+          main.querySelector(".rate .line").prepend(note);
+        }
         draw();
       }
       if (["home", "reports"].includes(page)) {
@@ -959,6 +1526,9 @@ async function act(action) {
         )
       ))
         return;
+      const issuing = generation;
+      await loadVendor("qrcode");
+      if (issuing !== generation) return;
       pass = await api(x.issued ? "qr.rotate" : "qr.issue", {
         ...eid(),
         guestId: x.guest_id
@@ -1013,7 +1583,9 @@ async function act(action) {
     case "camera":
       stopCamera();
       try {
-        await startCamera($("video"), scanToken);
+        const video = $("video");
+        await loadVendor("jsQR");
+        if (video?.isConnected) await startCamera(video, scanToken);
       } catch {
         stopCamera();
         if ($("#permission"))
@@ -1059,6 +1631,9 @@ async function submitData(data) {
         });
         return go("guests");
       }
+      const issuing = generation;
+      await loadVendor("qrcode");
+      if (issuing !== generation) return;
       pass = await api("guests.create", { ...eid(), guest: data });
       return go("pass");
     case "scan":
@@ -1117,24 +1692,38 @@ function scanStats() {
   return summary ? '<div class="grid">' + stats() + "</div>" : btn("scan-stats", t("ເບິ່ງຍອດເຊັກອິນ", "Show check-in totals"), "chart-column", "clear");
 }
 function refreshButton() {
-  if (!["events", "guests", "manual"].includes(page) && !(page === "home" && !event)) return "";
+  if (!["events", "guests", "manual"].includes(page) && page !== "home") return "";
   const label = t("ໂຫຼດໃໝ່", "Refresh");
   return btn("refresh", "", "refresh-cw", "icon").replace("<button", `<button aria-label="${label}" title="${label}"`);
 }
 var join = document.querySelector("#join");
 var alternate = document.querySelector("#alternate");
 var notice = document.querySelector("#notice");
+var locale = $("#locale");
+var labels = [
+  ["#locale span", "English", "ພາສາລາວ"],
+  ["#greeting", $("#greeting").textContent, "Welcome back"],
+  ["#intro", $("#intro").textContent, "Sign in with the organizer’s Google account to manage guests and scan QR passes."],
+  ["#join span", $("#join span").textContent, "Connect to Google Sheets"],
+  ["#alternate", alternate.textContent, "Sign in with Google in a new window"],
+  [".sign-in small span", $(".sign-in small span").textContent, "Administrator access only"]
+];
+locale.onclick = () => {
+  lang = lang === "lo" ? "en" : "lo";
+  document.documentElement.lang = lang;
+  for (const [selector, lo, en] of labels) $(selector).textContent = t(lo, en);
+};
 window.addEventListener("sheets-wait", ({ detail }) => {
   const target = notice.isConnected ? notice : main.querySelector(".sheet-progress");
   if (target) target.textContent = t("ກຳລັງລໍຖ້າ Google Sheets · ລອງໃໝ່ ", "Waiting for Google Sheets · Retry ") + detail + "/3";
 });
 async function enter(popup) {
-  join.disabled = alternate.disabled = true;
+  locale.disabled = join.disabled = alternate.disabled = true;
   notice.removeAttribute("data-error");
-  notice.textContent = popup ? "ເປີດໜ້າຕ່າງ Google ຄ້າງໄວ້ ແລ້ວກັບມາໜ້ານີ້." : "ກຳລັງກວດບັນຊີ Google…";
+  notice.textContent = popup ? t("ເປີດໜ້າຕ່າງ Google ຄ້າງໄວ້ ແລ້ວກັບມາໜ້ານີ້.", "Keep the Google window open and return here.") : t("ກຳລັງກວດບັນຊີ Google…", "Checking Google account…");
   try {
     await connect(popup);
-    notice.textContent = "ກຳລັງໂຫຼດຂໍ້ມູນງານ…";
+    notice.textContent = t("ກຳລັງໂຫຼດຂໍ້ມູນງານ…", "Loading events…");
     user = await api("auth.me");
     admin = user.role === "admin";
     await go("home");
@@ -1148,8 +1737,15 @@ async function enter(popup) {
       FORBIDDEN: "ກະລຸນາໃຊ້ບັນຊີ Google ຂອງ Admin.",
       SCHEMA: "ກະລຸນາກວດຫົວຖັນໃນ Google Sheets."
     }[err.message] || "ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້. ກະລຸນາລອງໃໝ່.";
+    if (lang === "en") notice.textContent = {
+      BUSY_RETRY: "Google Sheets is busy. Close other Event Hub tabs and try again.",
+      NO_LINK: "Unable to connect. Try signing in through a new window.",
+      BLOCKED: "Allow pop-ups for this site and try again.",
+      FORBIDDEN: "Sign in with the administrator’s Google account.",
+      SCHEMA: "Check the column headers in Google Sheets."
+    }[err.message] || "Unable to load the data. Try again.";
     alternate.hidden = err.message === "BUSY_RETRY";
-    alternate.disabled = join.disabled = false;
+    locale.disabled = alternate.disabled = join.disabled = false;
   }
 }
 if (window.top === window) {
@@ -1160,3 +1756,55 @@ if (window.top === window) {
   notice.textContent = "ເປີດ Event Hub ໃນແຖບໃໝ່";
 }
 draw();
+/*! Bundled license information:
+
+lucide/dist/esm/createElement.js:
+lucide/dist/esm/defaultAttributes.js:
+lucide/dist/esm/icons/arrow-right.js:
+lucide/dist/esm/icons/calendar.js:
+lucide/dist/esm/icons/camera.js:
+lucide/dist/esm/icons/chart-column.js:
+lucide/dist/esm/icons/check.js:
+lucide/dist/esm/icons/chevron-down.js:
+lucide/dist/esm/icons/chevron-left.js:
+lucide/dist/esm/icons/chevron-right.js:
+lucide/dist/esm/icons/circle-alert.js:
+lucide/dist/esm/icons/circle-check-big.js:
+lucide/dist/esm/icons/clock.js:
+lucide/dist/esm/icons/cloud-off.js:
+lucide/dist/esm/icons/copy.js:
+lucide/dist/esm/icons/download.js:
+lucide/dist/esm/icons/globe.js:
+lucide/dist/esm/icons/house.js:
+lucide/dist/esm/icons/image.js:
+lucide/dist/esm/icons/languages.js:
+lucide/dist/esm/icons/log-out.js:
+lucide/dist/esm/icons/map-pin.js:
+lucide/dist/esm/icons/pencil.js:
+lucide/dist/esm/icons/plus.js:
+lucide/dist/esm/icons/printer.js:
+lucide/dist/esm/icons/qr-code.js:
+lucide/dist/esm/icons/refresh-cw.js:
+lucide/dist/esm/icons/scan-line.js:
+lucide/dist/esm/icons/scan.js:
+lucide/dist/esm/icons/search.js:
+lucide/dist/esm/icons/settings.js:
+lucide/dist/esm/icons/share-2.js:
+lucide/dist/esm/icons/sheet.js:
+lucide/dist/esm/icons/shield-check.js:
+lucide/dist/esm/icons/tickets.js:
+lucide/dist/esm/icons/trash-2.js:
+lucide/dist/esm/icons/triangle-alert.js:
+lucide/dist/esm/icons/upload.js:
+lucide/dist/esm/icons/user-plus.js:
+lucide/dist/esm/icons/users.js:
+lucide/dist/esm/icons/x.js:
+lucide/dist/esm/icons/zap.js:
+lucide/dist/esm/lucide.js:
+  (**
+   * @license lucide v0.468.0 - ISC
+   *
+   * This source code is licensed under the ISC license.
+   * See the LICENSE file in the root directory of this source tree.
+   *)
+*/

@@ -140,7 +140,27 @@ function recent(key) {
   if (!channel || popup?.closed) return;
   const view = views.get(key);
   if (view && view.expires > Date.now()) return view.data;
-  views.delete(key);
+  if (view?.action !== "dashboard.get" || Date.now() - view.expires > 50000)
+    views.delete(key);
+}
+
+// For display only while a fresh request runs. Never used by scan or API calls.
+export function previousTotals(params) {
+  if (!channel || popup?.closed) return;
+  const view = views.get(viewKey("dashboard.get", params));
+  if (view && Date.now() - view.expires <= 50000) return view.data;
+}
+
+export function recentRoster(eventId) {
+  return recent(
+    viewKey("guests.list", {
+      eventId,
+      search: "",
+      department: "",
+      filter: "",
+      page: 0,
+    }),
+  );
 }
 
 export function recentStats(params) {
