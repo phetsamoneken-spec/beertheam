@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents, teamEnabled, passwordEnabled } from "./sheets.js?v=7.0";
+import { api as request, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents, teamEnabled, passwordEnabled } from "./sheets.js?v=7.1";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
@@ -331,6 +331,16 @@ var defaultAttributes = {
   "stroke-linecap": "round",
   "stroke-linejoin": "round"
 };
+
+// node_modules/lucide/dist/esm/icons/arrow-up-right.js
+var ArrowUpRight = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M7 7h10v10" }],
+    ["path", { d: "M7 17 17 7" }]
+  ]
+];
 
 // node_modules/lucide/dist/esm/icons/calendar.js
 var Calendar = [
@@ -898,6 +908,7 @@ var date = (x) => (/* @__PURE__ */ new Date(x + "T00:00:00+07:00")).toLocaleDate
   dateStyle: "medium"
 });
 var symbols = {
+  ArrowUpRight,
   Scan,
   ScanLine,
   Search,
@@ -1014,11 +1025,117 @@ var msg = (c) => ({
 var toastTimer;
 function notify(text, success = false) {
   const el = $("aside");
-  el.classList.toggle("green", success);
-  el.textContent = text;
-  el.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.hidden = true, 4500);
+  el.setAttribute("role", success ? "status" : "alert");
+  el.classList.toggle("green", success);
+  el.innerHTML = '<span class="toast-icon">' + icon(success ? "check" : "alert-circle") + "</span><span></span>";
+  el.lastElementChild.textContent = text;
+  el.hidden = false;
+  draw();
+  toastTimer = setTimeout(
+    () => {
+      el.hidden = true;
+    },
+    success ? 2800 : 5500
+  );
+}
+function buttonBusy(button, label) {
+  if (!button) return () => {
+  };
+  const children = [...button.childNodes];
+  button.setAttribute("aria-busy", "true");
+  button.classList.add("busy-action");
+  button.innerHTML = '<span class="wheel" aria-hidden="true"></span><span class="busy-label"></span>';
+  button.lastElementChild.textContent = label;
+  return () => {
+    button.replaceChildren(...children);
+    button.classList.remove("busy-action");
+    button.removeAttribute("aria-busy");
+  };
+}
+function loadingState() {
+  const label = busy ? t("ກຳລັງກວດບັດເຂົ້າງານ", "Verifying pass") : page === "pass" ? t("ກຳລັງສ້າງບັດ QR", "Creating QR pass") : t("ກຳລັງໂຫຼດຂໍ້ມູນ", "Loading data");
+  const type = busy || page === "pass" ? "verify" : ["guests", "manual", "team", "events"].includes(page) ? "rows" : "cards";
+  const pattern = Array.from(
+    { length: type === "rows" ? 4 : 3 },
+    () => "<i><b></b><b></b></i>"
+  ).join("");
+  return `<section class="sheet-progress" role="status" data-loading="${type}">
+    <div class="load-line"><span class="motion-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="loading-label">${label}</span></div>
+    <div class="placeholder-blocks" aria-hidden="true">${pattern}</div></section>`;
+}
+var writing = false;
+var changes = /* @__PURE__ */ new Set([
+  "events.create",
+  "events.update",
+  "guests.create",
+  "guests.update",
+  "guests.delete",
+  "guests.deleteAll",
+  "guests.importCommit",
+  "qr.issue",
+  "qr.rotate",
+  "members.add",
+  "members.edit",
+  "members.activate",
+  "members.remove"
+]);
+async function api(action, ...args) {
+  if (!changes.has(action)) return request(action, ...args);
+  if (writing) throw Error("BUSY_RETRY");
+  const isDelete = /delete|remove/.test(action);
+  const label = isDelete ? t("ກຳລັງລົບ", "Deleting") : action === "guests.importCommit" ? t("ກຳລັງນຳເຂົ້າ", "Importing") : action === "members.activate" ? t("ກຳລັງອອກລະຫັດ", "Issuing code") : action.startsWith("qr.") ? t("ກຳລັງອອກບັດ", "Issuing pass") : t("ກຳລັງບັນທຶກ", "Saving");
+  const scope = dialog.open ? dialog : main;
+  const button = scope.querySelector(
+    "button:disabled:not([data-do=cancel]):not(.icon)"
+  );
+  const restore = buttonBusy(button, label);
+  const panel = $("#activity");
+  panel.innerHTML = '<span class="wheel"></span><span class="activity-label"></span>';
+  panel.lastElementChild.textContent = label;
+  if (dialog.open) dialog.append(panel);
+  panel.classList.toggle("quiet", !!button);
+  panel.hidden = false;
+  const prevent = (e) => e.preventDefault();
+  dialog.addEventListener("cancel", prevent);
+  writing = true;
+  const regions = [
+    main,
+    nav,
+    ...dialog.open ? [dialog.querySelector("form")] : []
+  ].filter(Boolean);
+  for (const node of regions) node.inert = true;
+  scope.setAttribute("aria-busy", "true");
+  try {
+    const value = await request(action, ...args);
+    if ([
+      "events.create",
+      "events.update",
+      "guests.create",
+      "guests.update"
+    ].includes(action))
+      notify(t("ບັນທຶກແລ້ວ", "Changes saved"), true);
+    if (action.startsWith("qr."))
+      notify(t("ອອກບັດ QR ແລ້ວ", "QR pass issued"), true);
+    return value;
+  } catch (err) {
+    if (err.message === "OFFLINE_PENDING")
+      throw Error(
+        t(
+          "ຍັງຢືນຢັນຜົນບໍ່ໄດ້. ໂຫຼດລາຍຊື່ໃໝ່ກ່ອນລອງອີກຄັ້ງ.",
+          "Could not confirm the change. Refresh the list before retrying."
+        )
+      );
+    throw err;
+  } finally {
+    writing = false;
+    panel.hidden = true;
+    document.body.append(panel);
+    dialog.removeEventListener("cancel", prevent);
+    scope.removeAttribute("aria-busy");
+    for (const node of regions) node.inert = false;
+    restore();
+  }
 }
 var titles = () => ({
   home: admin ? t("ພາບລວມງານ", "Event overview") : t("ເຊັກອິນ", "Check in."),
@@ -1086,22 +1203,27 @@ function chart() {
 var empty = () => `<p>${t("ບໍ່ມີຂໍ້ມູນ", "No records yet")}</p>`;
 function eventStrip() {
   return `<section class="event-strip">
-    <div>
-      <div class="event-status ${esc(event.status)}"><i></i>${status(event.status)}</div>
-      <div class="choose"><select aria-label="${titles().events}" id="choose">${options(events.map((x) => [x.event_id, x.name]), event.event_id)}</select>${icon("chevron-down")}</div>
-      <div class="details"><span>${icon("calendar")}${date(event.event_date)}</span><span>${icon("map-pin")}${esc(event.venue)}</span></div>
-    </div>
-    ${btn("scan", t("ສະແກນ QR", "Scan QR"), "scan-line", "lime")}
-  </section>`;
+    <div class="event-status ${esc(event.status)}"><i></i>${status(event.status)}</div>
+    <div class="choose"><select aria-label="${titles().events}" id="choose">${options(
+    events.map((x) => [x.event_id, x.name]),
+    event.event_id
+  )}</select>${icon("chevron-down")}</div>
+    <div class="details"><span>${icon("calendar")}${date(event.event_date)}</span><span>${icon("map-pin")}${esc(event.venue)}</span></div>
+  </section>
+  <button type="button" class="scan-tile" data-do="scan">
+    <span class="scan-art">${icon("scan")}${icon("qr-code")}</span>
+    <span>${t("ສະແກນ QR", "Scan QR")}</span>${icon("arrow-up-right")}
+  </button>`;
 }
 function dashboard() {
   const percent = summary.total ? Math.round(100 * summary.count / summary.total) : 0;
+  const metric = (name, i, label, n) => `<div class="metric ${name}"><span class="symbol">${icon(i)}</span><small>${label}</small><strong>${n}</strong></div>`;
   return eventStrip() + `
     <section class="hero totals">
-      <div class="metric"><div class="symbol">${icon("users")}</div><div><small>${t("ແຂກທັງໝົດ", "All guests")}</small><b>${summary.total}</b></div></div>
-      <div class="metric"><div class="symbol green">${icon("check-circle")}</div><div><small>${arrived()}</small><strong>${summary.count}</strong></div></div>
-      <div class="metric"><div class="symbol amber">${icon("clock")}</div><div><small>${waiting()}</small><b>${summary.total - summary.count}</b></div></div>
-      <div class="rate"><div class="line"><small>${t("ອັດຕາການເຂົ້າຮ່ວມ", "Attendance rate")}</small><b>${percent}%</b></div><progress max="100" value="${percent}"></progress></div>
+      ${metric("total", "users", t("ແຂກທັງໝົດ", "All guests"), summary.total)}
+      ${metric("arrived", "check-circle", arrived(), summary.count)}
+      ${metric("waiting", "clock", waiting(), summary.total - summary.count)}
+      <div class="rate"><div class="ring" role="progressbar" aria-label="${t("ອັດຕາເຂົ້າຮ່ວມ", "Attendance rate")}" aria-valuenow="${percent}" style="--portion:${percent}%"><b>${percent}%</b></div><div class="line"><small>${t("ອັດຕາເຂົ້າຮ່ວມ", "Attendance rate")}</small></div></div>
     </section>
     <div class="shortcuts">
       ${btn("guests", titles().guests, "users", "")}
@@ -1130,7 +1252,9 @@ function findGuests(params) {
     const all = recentRoster(eventId);
     if (all && all.rows.length === all.eventTotal) {
       const needle = search2.trim().toLowerCase();
-      const rows2 = all.rows.filter((g) => (!department2 || g.department === department2) && (!filter2 || filter2 === (g.checked ? "arrived" : "pending")) && [g.full_name, g.guest_code, g.store_code].join(" ").toLowerCase().includes(needle));
+      const rows2 = all.rows.filter(
+        (g) => (!department2 || g.department === department2) && (!filter2 || filter2 === (g.checked ? "arrived" : "pending")) && [g.full_name, g.guest_code, g.store_code].join(" ").toLowerCase().includes(needle)
+      );
       return { ...all, rows: rows2, total: rows2.length };
     }
   }
@@ -1139,17 +1263,20 @@ function findGuests(params) {
 var vendors = /* @__PURE__ */ new Map();
 function loadVendor(name) {
   if (!vendors.has(name)) {
-    vendors.set(name, new Promise((resolve, reject) => {
-      const el = document.createElement("script");
-      el.src = "./vendor/" + name + ".js";
-      el.onload = () => resolve();
-      el.onerror = () => {
-        vendors.delete(name);
-        el.remove();
-        reject(Error("OFFLINE_PENDING"));
-      };
-      document.head.append(el);
-    }));
+    vendors.set(
+      name,
+      new Promise((resolve, reject) => {
+        const el = document.createElement("script");
+        el.src = "./vendor/" + name + ".js";
+        el.onload = () => resolve();
+        el.onerror = () => {
+          vendors.delete(name);
+          el.remove();
+          reject(Error("OFFLINE_PENDING"));
+        };
+        document.head.append(el);
+      })
+    );
   }
   return vendors.get(name);
 }
@@ -1371,7 +1498,7 @@ async function check(payload) {
   clearTimeout(timer);
   busy = true;
   nav.hidden = true;
-  main.innerHTML = '<section class="sheet-progress" role="status">' + t("ກຳລັງໂຫຼດຂໍ້ມູນ…", "Loading…") + "</section>";
+  main.innerHTML = loadingState();
   try {
     const { action, data, id } = pending;
     result = await api(action, data, id);
@@ -1469,7 +1596,7 @@ function sync() {
 }
 function settings() {
   return `<section class="account"><span class="avatar">${esc(user.name[0])}</span><div><h2>${esc(user.name)}</h2>${sync()}</div></section>
-    <section>${langBtn()}${admin ? btn("team", titles().team, "users") + btn("events", titles().events, "calendar", "") : ""}
+    <section class="settings-tiles">${langBtn()}${admin ? btn("team", titles().team, "users") + btn("events", titles().events, "calendar", "") : ""}
     ${btn("refresh", t("ໂຫຼດໃໝ່", "Refresh"), "refresh-cw", "")}${btn("disconnect", t("ອອກຈາກລະບົບ", "Log out"), "log-out", "clear")}</section>`;
 }
 async function memberList(g) {
@@ -1574,7 +1701,11 @@ function memberDialog(action, i) {
         issuing ? "members.activate" : removing ? "members.remove" : adding ? "members.add" : "members.edit",
         data
       );
-      notify(t("ບັນທຶກໃນ Google Sheets ແລ້ວ", "Saved to Google Sheets."), true);
+      if (!result2.activation)
+        notify(
+          removing ? t("ລົບສະມາຊິກແລ້ວ", "Member removed") : t("ບັນທຶກແລ້ວ", "Changes saved"),
+          true
+        );
       await go("team");
       if (result2.activation && page === "team" && managerTools())
         showActivation(result2);
@@ -1647,7 +1778,7 @@ async function go(to, keep = false) {
   document.documentElement.lang = lang;
   main.className = page === "home" ? admin ? "home" : "home staff-home" : "";
   navigation();
-  main.innerHTML = '<section class="sheet-progress" role="status">' + t("ກຳລັງໂຫຼດຂໍ້ມູນ…", "Loading…") + "</section>";
+  main.innerHTML = loadingState();
   if (!keep) scrollTo(0, 0);
   try {
     if (["events", "home"].includes(page) || !event && !["settings", "event", "team"].includes(page)) {
@@ -1680,7 +1811,7 @@ async function go(to, keep = false) {
         main.innerHTML = header() + (summary ? dashboard() : eventStrip()) + pendingInfo;
         if (summary) {
           const note = main.querySelector(".sheet-progress");
-          note.textContent = t("ກຳລັງອັບເດດ", "Updating");
+          note.innerHTML = '<span class="wheel"></span><span class="loading-label">' + t("ອັບເດດ", "Updating") + "</span>";
           main.querySelector(".rate .line").prepend(note);
         }
         draw();
@@ -1748,11 +1879,10 @@ async function act(action) {
       clearTimeout(timer);
       ++generation;
       stopCamera();
-      const wasMember = passwordEnabled() || user.role !== "admin";
       user = null;
       nav.hidden = true;
       main.replaceChildren();
-      if (wasMember) await api("team.logout").catch(() => {
+      await api("team.logout").catch(() => {
       });
       disconnect();
       return location.reload();
@@ -1996,22 +2126,10 @@ function refreshButton() {
     `<button aria-label="${label}" title="${label}"`
   );
 }
-var join = document.querySelector("#join");
-var alternate = document.querySelector("#alternate");
 var notice = document.querySelector("#notice");
 var locale = $("#locale");
-var ownerTab = $("#owner-tab");
-var teamTab = $("#team-tab");
-var memberLogin = $("#member-login");
-var memberEmail = $("#member-email");
-var otp = $("#otp");
-var memberSubmit = $("#member-submit");
-var restart = $("#restart");
 var accountForm = $("#credentials");
-var classic = $("#classic");
-var methods = $("#methods");
 var loginButton = $("#sign-in");
-var loginPopup = $("#retry-login");
 var activate = $("#activate");
 var password = $("#password");
 var showPassword = $("#reveal");
@@ -2029,10 +2147,9 @@ var formLabels = [
     "Set a password of at least 10 characters above. Use the code from your admin or, for the owner, the admin inbox."
   ],
   ["#sign-in span", "Sign in"],
-  ["#retry-login", "Retry in a new window"]
+  ["#city", "Vientiane"]
 ].map(([selector, en]) => [selector, $(selector).textContent, en]);
-function updateMethods() {
-  methods.textContent = classic.hidden ? t("ເຂົ້າດ້ວຍວິທີເດີມ · Google / OTP", "Previous login · Google / OTP") : t("ໃຊ້ຊື່ຜູ້ໃຊ້ ແລະ ລະຫັດຜ່ານ", "Use username and password");
+function updateRevealLabel() {
   showPassword.setAttribute(
     "aria-label",
     password.type === "password" ? t("ສະແດງລະຫັດຜ່ານ", "Show password") : t("ເຊື່ອງລະຫັດຜ່ານ", "Hide password")
@@ -2041,7 +2158,7 @@ function updateMethods() {
 function maskPassword(mask) {
   password.type = mask ? "password" : "text";
   showPassword.innerHTML = icon(mask ? "eye" : "eye-off");
-  updateMethods();
+  updateRevealLabel();
   draw();
 }
 function updateActivation() {
@@ -2050,7 +2167,7 @@ function updateActivation() {
   if (!activate.open) confirmation.value = activation.value = "";
 }
 var signingIn = false;
-async function signInWithPassword(popup) {
+async function signInWithPassword() {
   if (signingIn || !accountForm.reportValidity()) return;
   notice.dataset.error = "true";
   const data = { username: loginUser.value.trim(), password: password.value };
@@ -2072,17 +2189,14 @@ async function signInWithPassword(popup) {
     }
   }
   maskPassword(true);
-  loginPopup.hidden = true;
   signingIn = true;
   accountForm.inert = true;
-  loginButton.disabled = locale.disabled = methods.disabled = true;
+  loginButton.disabled = locale.disabled = true;
+  const original = buttonBusy(loginButton, t("ກຳລັງເຂົ້າລະບົບ", "Signing in"));
   notice.removeAttribute("data-error");
-  notice.textContent = popup ? t(
-    "ເປີດໜ້າຕ່າງໃໝ່ຄ້າງໄວ້ ແລ້ວກັບມາໜ້ານີ້",
-    "Keep the new window open and return here."
-  ) : t("ກຳລັງກວດບັນຊີ…", "Checking your account…");
+  notice.textContent = t("ກຳລັງກວດບັນຊີ…", "Checking your account…");
   try {
-    await connect(popup, true);
+    await connect();
     if (!passwordEnabled()) throw Error("UPDATE");
     await api("team.login", data);
     accountForm.reset();
@@ -2104,48 +2218,52 @@ async function signInWithPassword(popup) {
         "Check your username and password. For first use, check your activation code."
       ),
       UPDATE: t(
-        "ຕ້ອງອັບເດດ Code.gs ເປັນ V7 ກ່ອນ. ລະຫວ່າງນີ້ໃຊ້ວິທີເດີມດ້ານລຸ່ມ.",
-        "Install Code.gs V7 for password login. Until then, use the previous login below."
+        "ກະລຸນາໃຫ້ Admin ອັບເດດ Code.gs ເປັນ V7.1.",
+        "Ask your administrator to install Code.gs V7.1."
+      ),
+      NO_LINK: t(
+        "ຕິດຕໍ່ລະບົບບໍ່ໄດ້. ກວດອິນເຕີເນັດ ແລະ ໃຫ້ Admin ກວດສິດ Web app ເປັນ Anyone.",
+        "Check your connection and ask your admin to verify the web app access setting is Anyone."
       ),
       RATE_LIMIT: t(
         "ລອງຫຼາຍຄັ້ງເກີນໄປ. ລໍຖ້າ 5 ນາທີ ແລ້ວລອງໃໝ່.",
         "Too many attempts. Wait five minutes and retry."
-      ),
-      BLOCKED: t(
-        "ອະນຸຍາດໃຫ້ເປີດໜ້າຕ່າງໃໝ່ ແລ້ວລອງອີກຄັ້ງ.",
-        "Allow pop-ups and try again."
       )
     };
-    loginPopup.hidden = ["BAD_LOGIN", "RATE_LIMIT", "UPDATE"].includes(
-      err.message
-    );
     notice.textContent = errors[err.message] || t(
-      "ຕິດຕໍ່ເຊີບເວີບໍ່ໄດ້. ກວດອິນເຕີເນັດ ຫຼື ລອງເປີດໜ້າຕ່າງໃໝ່.",
-      "Cannot reach Event Hub. Check your connection or retry in a new window."
+      "ບໍ່ສາມາດເຊື່ອມຕໍ່ໄດ້. ກວດອິນເຕີເນັດ ແລ້ວລອງອີກຄັ້ງ.",
+      "Could not connect. Check your network and retry."
     );
   } finally {
-    signingIn = accountForm.inert = loginButton.disabled = locale.disabled = methods.disabled = false;
+    signingIn = accountForm.inert = loginButton.disabled = locale.disabled = false;
+    original();
   }
 }
+function localTime() {
+  const now = $("#now");
+  if (!now) return;
+  const current = /* @__PURE__ */ new Date();
+  const timeZone = "Asia/Vientiane";
+  now.dateTime = current.toISOString();
+  now.textContent = current.toLocaleTimeString("en-GB", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+  $("#today").textContent = current.toLocaleDateString(
+    lang === "lo" ? "lo-LA" : "en-GB",
+    { timeZone, day: "numeric", month: "short", year: "numeric" }
+  );
+}
+localTime();
+var clockTimer = setInterval(() => {
+  if (!notice.isConnected) clearInterval(clockTimer);
+  else localTime();
+}, 1e4);
 var labels = [
   ...formLabels,
-  ["#team-tab", teamTab.textContent, "Manager & staff"],
-  ["#email-label", $("#email-label").textContent, "Member email"],
-  ["#otp-label", $("#otp-label").textContent, "Six-digit code from your email"],
-  ["#restart", restart.textContent, "Change email or request a new code"],
   ["#locale span", "English", "ພາສາລາວ"],
   ["#greeting", $("#greeting").textContent, "Log in"],
-  [
-    "#intro",
-    $("#intro").textContent,
-    "Use the event organizer’s Google account to access Event Hub."
-  ],
-  ["#join span", $("#join span").textContent, "Sign in with Google"],
-  [
-    "#alternate span",
-    $("#alternate span").textContent,
-    "Sign in in a new window"
-  ],
   [
     ".sign-in small span",
     $(".sign-in small span").textContent,
@@ -2157,142 +2275,16 @@ locale.onclick = () => {
   document.documentElement.lang = lang;
   document.title = t("ເຂົ້າສູ່ລະບົບ", "Log in") + " · Event Hub";
   for (const [selector, lo, en] of labels) $(selector).textContent = t(lo, en);
-  updateLogin();
-  updateMethods();
+  localTime();
+  updateRevealLabel();
 };
 window.addEventListener("sheets-wait", ({ detail }) => {
-  const target = notice.isConnected ? notice : main.querySelector(".sheet-progress");
+  const target = notice.isConnected ? notice : document.querySelector(
+    ".busy-action .busy-label, #activity:not([hidden]) .activity-label, .sheet-progress .loading-label"
+  );
   if (target)
-    target.textContent = t(
-      "ກຳລັງລໍຖ້າ Google Sheets · ລອງໃໝ່ ",
-      "Waiting for Google Sheets · Retry "
-    ) + detail + "/3";
+    target.textContent = t("ກຳລັງລອງໃໝ່", "Retrying") + " · " + detail + "/3";
 });
-async function enter(popup) {
-  lockLogin(true);
-  notice.removeAttribute("data-error");
-  notice.textContent = popup ? t(
-    "ເປີດໜ້າຕ່າງ Google ຄ້າງໄວ້ ແລ້ວກັບມາໜ້ານີ້.",
-    "Keep the Google window open and return here."
-  ) : t("ກຳລັງກວດບັນຊີ Google…", "Checking Google account…");
-  try {
-    const member = !memberLogin.hidden;
-    if (!member || otp.disabled) await connect(popup, member);
-    if (member) {
-      if (passwordEnabled()) throw Error("PASSWORD_ONLY");
-      if (!teamEnabled()) throw Error("UPDATE");
-      const email = memberEmail.value.trim();
-      if (otp.disabled) {
-        await api("team.request", { email });
-        memberEmail.readOnly = true;
-        otp.disabled = false;
-        notice.dataset.error = "false";
-        notice.textContent = t(
-          "ຖ້າມີສິດ ຈະໄດ້ຮັບລະຫັດທີ່ໃຊ້ໄດ້ 5 ນາທີ. ກວດເບິ່ງອີເມວ.",
-          "If invited, check your inbox for a code valid for 5 minutes."
-        );
-        lockLogin(false);
-        updateLogin();
-        otp.focus();
-        return;
-      }
-      await api("team.verify", { email, code: otp.value });
-      otp.value = "";
-    }
-    notice.textContent = t("ກຳລັງໂຫຼດຂໍ້ມູນງານ…", "Loading events…");
-    const profile = await startSession();
-    if (!(member ? ["manager", "staff"] : ["admin"]).includes(profile?.role) || typeof profile.name !== "string")
-      throw Error("FORBIDDEN");
-    user = profile;
-    document.title = "Event Hub";
-    admin = user.role !== "staff";
-    await go("home");
-  } catch (err) {
-    if (err.message !== "BAD_OTP") {
-      disconnect();
-      otp.disabled = true;
-      memberEmail.readOnly = false;
-    }
-    otp.value = "";
-    updateLogin();
-    notice.dataset.error = "true";
-    notice.textContent = {
-      BUSY_RETRY: "Google Sheets ຍັງບໍ່ຫວ່າງ. ກະລຸນາປິດແຖບ Event Hub ທີ່ບໍ່ໄດ້ໃຊ້ ແລ້ວລອງໃໝ່.",
-      NO_LINK: "ຍັງຢືນຢັນບັນຊີບໍ່ໄດ້. ລອງເຂົ້າບັນຊີ Google ໃນໜ້າຕ່າງໃໝ່.",
-      CLOSED: "ປິດໜ້າຕ່າງກ່ອນຢືນຢັນບັນຊີ. ກະລຸນາລອງໃໝ່.",
-      BLOCKED: "ກະລຸນາອະນຸຍາດໃຫ້ເວັບນີ້ເປີດໜ້າຕ່າງໃໝ່ ແລ້ວລອງອີກຄັ້ງ.",
-      FORBIDDEN: "ກະລຸນາໃຊ້ບັນຊີ Google ຂອງ Admin.",
-      SCHEMA: "ກະລຸນາກວດຫົວຖັນໃນ Google Sheets."
-    }[err.message] || "ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້. ກະລຸນາລອງໃໝ່.";
-    if (lang === "en")
-      notice.textContent = {
-        BUSY_RETRY: "Google Sheets is busy. Close other Event Hub tabs and try again.",
-        NO_LINK: "Unable to connect. Try signing in through a new window.",
-        CLOSED: "The sign-in window was closed. Try again.",
-        BLOCKED: "Allow pop-ups for this site and try again.",
-        FORBIDDEN: "Sign in with the administrator’s Google account.",
-        SCHEMA: "Check the column headers in Google Sheets."
-      }[err.message] || "Unable to load the data. Try again.";
-    if (!memberLogin.hidden) {
-      const special = {
-        PASSWORD_ONLY: t(
-          "ກັບໄປໃຊ້ຊື່ຜູ້ໃຊ້ ແລະ ລະຫັດຜ່ານ. ຂໍລະຫັດເປີດບັນຊີຈາກ Admin.",
-          "Use your username and password. Ask your admin for an activation code."
-        ),
-        BAD_OTP: t(
-          "ລະຫັດບໍ່ຖືກ ຫຼື ໝົດອາຍຸ. ກວດອີເມວ ຫຼື ຂໍໃໝ່.",
-          "Invalid or expired code. Check your email or request another."
-        ),
-        UPDATE: t(
-          "Admin ຕ້ອງອັບເດດ Code.gs V6 ກ່ອນ",
-          "Ask the admin to install Code.gs V6."
-        ),
-        RATE_LIMIT: t(
-          "ກະລຸນາລໍຖ້າກ່ອນຂໍລະຫັດໃໝ່",
-          "Please wait before requesting another code."
-        ),
-        FORBIDDEN: msg("FORBIDDEN")
-      };
-      notice.textContent = special[err.message] || notice.textContent;
-    }
-    lockLogin(false);
-  }
-}
-function lockLogin(value) {
-  for (const el of [
-    methods,
-    ownerTab,
-    teamTab,
-    memberSubmit,
-    locale,
-    join,
-    alternate,
-    restart
-  ])
-    el.disabled = value;
-  memberEmail.readOnly = value || !otp.disabled;
-  otp.readOnly = value;
-}
-function updateLogin() {
-  const member = !memberLogin.hidden;
-  join.hidden = member;
-  $("#intro").hidden = member;
-  alternate.hidden = !otp.disabled;
-  $("#otp-field").hidden = restart.hidden = otp.disabled;
-  memberSubmit.textContent = otp.disabled ? t("ຂໍລະຫັດທາງອີເມວ", "Send sign-in code") : t("ຢືນຢັນລະຫັດ", "Verify code");
-  $("#alternate span").textContent = member ? t("ຂໍລະຫັດຜ່ານໜ້າຕ່າງໃໝ່", "Request code in a new window") : t("ເຂົ້າບັນຊີ Google ໃນໜ້າຕ່າງໃໝ່", "Sign in in a new window");
-  teamTab.setAttribute("aria-pressed", String(member));
-  ownerTab.setAttribute("aria-pressed", String(!member));
-}
-function switchLogin(member) {
-  disconnect();
-  otp.disabled = true;
-  otp.value = "";
-  memberEmail.readOnly = false;
-  memberLogin.hidden = !member;
-  notice.textContent = "";
-  updateLogin();
-}
 window.addEventListener("session-ended", () => {
   if (user) {
     nav.hidden = true;
@@ -2306,33 +2298,10 @@ if (window.top === window) {
   accountForm.onsubmit = (e) => {
     e.preventDefault();
     e.stopPropagation();
-    signInWithPassword(false);
+    signInWithPassword();
   };
-  loginPopup.onclick = () => signInWithPassword(true);
   activate.ontoggle = updateActivation;
   showPassword.onclick = () => maskPassword(password.type !== "password");
-  methods.onclick = () => {
-    accountForm.reset();
-    activate.open = false;
-    classic.hidden = !classic.hidden;
-    accountForm.hidden = !classic.hidden;
-    switchLogin(false);
-    loginPopup.hidden = true;
-    maskPassword(true);
-    if (classic.hidden) loginUser.focus();
-  };
-  ownerTab.onclick = () => switchLogin(false);
-  teamTab.onclick = restart.onclick = () => switchLogin(true);
-  memberLogin.onsubmit = (ev) => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (!memberSubmit.disabled) enter(false);
-  };
-  join.disabled = alternate.disabled = false;
-  join.onclick = () => enter(false);
-  alternate.onclick = () => {
-    if (memberLogin.hidden || memberLogin.reportValidity()) enter(true);
-  };
 } else {
   notice.textContent = "ເປີດ Event Hub ໃນແຖບໃໝ່";
 }
@@ -2341,6 +2310,7 @@ draw();
 
 lucide/dist/esm/createElement.js:
 lucide/dist/esm/defaultAttributes.js:
+lucide/dist/esm/icons/arrow-up-right.js:
 lucide/dist/esm/icons/calendar.js:
 lucide/dist/esm/icons/camera.js:
 lucide/dist/esm/icons/chart-column.js:

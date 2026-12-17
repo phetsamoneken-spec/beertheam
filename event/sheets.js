@@ -1,8 +1,8 @@
-// The public deployment URL identifies the service. Google authenticates the owner.
+// The public deployment URL identifies the service. The hidden Apps Script frame holds the signed-in session.
 // No Sheet IDs, account details, credentials or guest records are stored here.
 const endpoint =
   "https://script.google.com/macros/s/AKfycbwQntyar3ls1lLg_BFarvv7lvsm6uPzsFCSqr6jzc0QVzS0tsf958i_5JYgFMMsTr2pRA/exec";
-let frame, popup, channel;
+let frame, channel;
 let homeBatch = false;
 let teamVersion = 0;
 export function teamEnabled() {
@@ -44,23 +44,18 @@ export function disconnect() {
   teamVersion = 0;
   frame?.remove();
   frame = null;
-  if (popup && !popup.closed) popup.close();
-  popup = null;
   for (const id of inflight.keys()) receive({ data: { id } });
 }
 
-export function connect(inWindow, member = false) {
+export function connect() {
   if (window !== window.top) throw Error("FRAME");
   disconnect();
   const key = crypto.randomUUID().replaceAll("-", "");
   const url = new URL(endpoint);
   url.searchParams.set("ehpages", key);
-  if (member) url.searchParams.set("member", "1");
-  if (inWindow) url.searchParams.set("mode", "popup");
+  url.searchParams.set("member", "1");
   return new Promise((resolve, reject) => {
-    let closeWatch;
     function cleanup() {
-      clearInterval(closeWatch);
       clearTimeout(timer);
       window.removeEventListener("message", ready);
     }
@@ -82,8 +77,7 @@ export function connect(inWindow, member = false) {
         )
       )
         return;
-      if (!descendant(e.source, inWindow ? popup : frame?.contentWindow))
-        return;
+      if (!descendant(e.source, frame?.contentWindow)) return;
       cleanup();
       teamVersion = e.data.teamVersion || 0;
       homeBatch = e.data.homeBatch === 1;
@@ -91,27 +85,19 @@ export function connect(inWindow, member = false) {
       channel.onmessage = receive;
       resolve();
     }
-    const timer = setTimeout(() => fail("NO_LINK"), inWindow ? 90000 : 14000);
+    const timer = setTimeout(() => fail("NO_LINK"), 18000);
     window.addEventListener("message", ready);
-    if (inWindow) {
-      popup = window.open(url.href, "_blank", "popup,width=525,height=630");
-      if (!popup) return fail("BLOCKED");
-      closeWatch = setInterval(() => {
-        if (popup?.closed) fail("CLOSED");
-      }, 400);
-    } else {
-      frame = document.createElement("iframe");
-      frame.hidden = true;
-      frame.title = "Google Sheets";
-      frame.referrerPolicy = "no-referrer";
-      frame.src = url.href;
-      document.body.appendChild(frame);
-    }
+    frame = document.createElement("iframe");
+    frame.hidden = true;
+    frame.title = "Google Sheets";
+    frame.referrerPolicy = "no-referrer";
+    frame.src = url.href;
+    document.body.appendChild(frame);
   });
 }
 
 function send(action, params, id) {
-  if (!channel || popup?.closed) throw Error("OFFLINE_PENDING");
+  if (!channel) throw Error("OFFLINE_PENDING");
 
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => receive({ data: { id } }), 35000);
@@ -156,7 +142,7 @@ export function clearViews(keepEvents = false) {
 }
 
 function recent(key) {
-  if (!channel || popup?.closed) return;
+  if (!channel) return;
   const view = views.get(key);
   if (view && view.expires > Date.now()) return view.data;
   if (
@@ -168,7 +154,7 @@ function recent(key) {
 
 // For display only while a fresh request runs. Never used by scan or API calls.
 function preview(key) {
-  if (!channel || popup?.closed) return;
+  if (!channel) return;
   const view = views.get(key);
   if (view && Date.now() - view.expires <= 50000) return view.data;
 }
