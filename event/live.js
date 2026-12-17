@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api as request, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents, teamEnabled, passwordEnabled } from "./sheets.js?v=7.1";
+import { api as request, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents, teamEnabled, passwordEnabled } from "./sheets.js?v=7.1.1";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {

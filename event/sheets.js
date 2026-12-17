@@ -1,7 +1,7 @@
 // The public deployment URL identifies the service. The hidden Apps Script frame holds the signed-in session.
 // No Sheet IDs, account details, credentials or guest records are stored here.
 const endpoint =
-  "https://script.google.com/macros/s/AKfycbwQntyar3ls1lLg_BFarvv7lvsm6uPzsFCSqr6jzc0QVzS0tsf958i_5JYgFMMsTr2pRA/exec";
+  "https://script.google.com/macros/s/AKfycby-FSRGkZH8ysqxt6rSHF7QQKlbWplq0tP-VrVl_vqUi7u3-ui6Ng8sIN2TKu_pPpg3DA/exec";
 let frame, channel;
 let homeBatch = false;
 let teamVersion = 0;
