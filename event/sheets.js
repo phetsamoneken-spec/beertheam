@@ -2,7 +2,7 @@
 // No Sheet IDs, account details, credentials or guest records are stored here.
 const endpoint =
   "https://script.google.com/macros/s/AKfycby-FSRGkZH8ysqxt6rSHF7QQKlbWplq0tP-VrVl_vqUi7u3-ui6Ng8sIN2TKu_pPpg3DA/exec";
-let frame, channel;
+let frame, channel, opening;
 let homeBatch = false;
 let teamVersion = 0;
 export function teamEnabled() {
@@ -37,6 +37,7 @@ function receive({ data }) {
 }
 
 export function disconnect() {
+  opening = null;
   clearViews();
   channel?.close();
   channel = null;
@@ -49,19 +50,27 @@ export function disconnect() {
 
 export function connect() {
   if (window !== window.top) throw Error("FRAME");
+  if (channel) return Promise.resolve();
+  if (opening) return opening;
   disconnect();
+  opening = openRelay();
+  return opening;
+}
+
+function openRelay() {
   const key = crypto.randomUUID().replaceAll("-", "");
   const url = new URL(endpoint);
   url.searchParams.set("ehpages", key);
   url.searchParams.set("member", "1");
   return new Promise((resolve, reject) => {
+    const relay = document.createElement("iframe");
     function cleanup() {
       clearTimeout(timer);
       window.removeEventListener("message", ready);
     }
     function fail(code) {
       cleanup();
-      disconnect();
+      if (frame === relay) disconnect();
       reject(Error(code));
     }
     function ready(e) {
@@ -77,7 +86,7 @@ export function connect() {
         )
       )
         return;
-      if (!descendant(e.source, frame?.contentWindow)) return;
+      if (frame !== relay || !descendant(e.source, relay.contentWindow)) return;
       cleanup();
       teamVersion = e.data.teamVersion || 0;
       homeBatch = e.data.homeBatch === 1;
@@ -87,7 +96,7 @@ export function connect() {
     }
     const timer = setTimeout(() => fail("NO_LINK"), 18000);
     window.addEventListener("message", ready);
-    frame = document.createElement("iframe");
+    frame = relay;
     frame.hidden = true;
     frame.title = "Google Sheets";
     frame.referrerPolicy = "no-referrer";
@@ -109,9 +118,27 @@ function send(action, params, id) {
     }
   });
 }
-// The original Apps Script also takes the write lock for reads. Queue calls
-// from this tab and coordinate with other Event Hub tabs when Web Locks exist.
-let tail = Promise.resolve();
+// V7 display reads have no side effects. A second read can start while a
+// previous screen loads. Writes wait for both lanes and block later reads.
+const lanes = Array.from({ length: 2 }, () => ({
+  tail: Promise.resolve(),
+  size: 0,
+}));
+function schedule(shared, run) {
+  const group = shared
+    ? [lanes[0].size <= lanes[1].size ? lanes[0] : lanes[1]]
+    : lanes;
+  const result = Promise.all(group.map((lane) => lane.tail)).then(run);
+  const release = () => {
+    for (const lane of group) lane.size--;
+  };
+  const settled = result.then(release, release);
+  for (const lane of group) {
+    lane.size++;
+    lane.tail = settled;
+  }
+  return result;
+}
 const reads = new Map();
 const repeatable = new Set([
   "auth.me",
@@ -120,6 +147,7 @@ const repeatable = new Set([
   "guests.list",
   "dashboard.get",
   "attendance.list",
+  "members.list",
 ]);
 
 // Keep only short-lived display data in this connection. Never store a QR
@@ -128,6 +156,7 @@ const views = new Map();
 const lifetimes = new Map([
   ["events.list", 60000],
   ["dashboard.get", 10000],
+  ["members.list", 10000],
   ["guests.list", 10000],
 ]);
 const viewKey = (action, params) => JSON.stringify([action, params]);
@@ -196,6 +225,35 @@ export async function homeEvents(eventId) {
   return (await api("home.open", eventId ? { eventId } : {})).events;
 }
 
+// One authenticated snapshot covers Home, unfiltered Reports and the
+// first guest page. Only use it for the exact requested event. Staff,
+// manual lookups, filters and other pages keep their specific requests.
+export async function overview(params, admin) {
+  if (
+    !admin ||
+    !homeBatch ||
+    params.filter ||
+    params.department ||
+    recentStats(params)
+  )
+    return api("dashboard.get", params);
+  return (await snapshot(params.eventId)).totals;
+}
+async function snapshot(eventId) {
+  const data = await api("home.open", { eventId });
+  if (data.eventId !== eventId || !data.totals) throw Error("FORBIDDEN");
+  return data;
+}
+export async function firstPage(eventId) {
+  const data = recentRoster(eventId);
+  if (data) return data;
+  if (homeBatch) {
+    const result = await snapshot(eventId);
+    if (result.roster) return result.roster;
+  }
+  return api("guests.list", rosterParams(eventId));
+}
+
 export function recentStats(params) {
   return recent(viewKey("dashboard.get", params));
 }
@@ -203,13 +261,18 @@ export function recentStats(params) {
 export function api(action, params = {}, id = crypto.randomUUID()) {
   const session = channel;
   const key = repeatable.has(action) ? viewKey(action, params) : null;
-  const lifetime = lifetimes.get(action);
+  // Manual gate lookups must reflect the most recent check-in.
+  const lifetime =
+    action === "guests.list" && params.code !== undefined
+      ? 0
+      : lifetimes.get(action);
   if (lifetime) {
     const data = recent(key);
     if (data !== undefined) return Promise.resolve(data);
   }
   if (key && reads.has(key)) return reads.get(key);
   if (!key) clearViews(!action.startsWith("events."));
+  const shared = !!key && passwordEnabled();
   const once = () => {
     if (!session || channel !== session) throw Error("OFFLINE_PENDING");
     return send(action, params, id);
@@ -218,7 +281,11 @@ export function api(action, params = {}, id = crypto.randomUUID()) {
     for (let attempt = 0; ; attempt++) {
       try {
         return await (navigator.locks
-          ? navigator.locks.request("beertheam-event-sheets", once)
+          ? navigator.locks.request(
+              "beertheam-event-sheets",
+              { mode: shared ? "shared" : "exclusive" },
+              once,
+            )
           : once());
       } catch (err) {
         // BUSY_RETRY is returned before the server starts the operation.
@@ -233,7 +300,7 @@ export function api(action, params = {}, id = crypto.randomUUID()) {
       }
     }
   }
-  const result = tail.then(run).then(
+  const result = schedule(shared, run).then(
     (data) => {
       if (key && reads.get(key) === result && channel === session) {
         if (action === "home.open") {
@@ -263,7 +330,7 @@ export function api(action, params = {}, id = crypto.randomUUID()) {
   const done = () => {
     if (key && reads.get(key) === result) reads.delete(key);
   };
-  tail = result.then(done, done);
+  result.then(done, done);
   if (key) reads.set(key, result);
   return result;
 }

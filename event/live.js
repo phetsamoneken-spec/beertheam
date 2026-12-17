@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api as request, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents, teamEnabled, passwordEnabled } from "./sheets.js?v=7.1.1";
+import { api as request, connect, disconnect, clearViews, overview, firstPage, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents, teamEnabled, passwordEnabled } from "./sheets.js?v=7.2";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
@@ -1236,6 +1236,45 @@ function dashboard() {
     </section>
     ${admin ? btn("events", titles().events, "calendar", "mobile-events") : ""}`;
 }
+function summaryParams() {
+  return page === "reports" && (department || filter) ? { ...eid(), department, filter } : eid();
+}
+function previewSummary() {
+  const params = summaryParams();
+  if (recentStats(params)) return;
+  const prior = previousTotals(params);
+  if (!prior) {
+    if (page === "home")
+      main.innerHTML = header() + eventStrip() + main.innerHTML;
+  } else {
+    summary = prior;
+    const home2 = page === "home";
+    main.innerHTML = header() + (home2 ? dashboard() : reports());
+    const label = main.querySelector(home2 ? ".rate .line" : ".hero .sub");
+    label.innerHTML = '<span role="status" class="line"><span class="wheel"></span><span class="loading-label">' + t("ກຳລັງອັບເດດ", "Updating") + "</span></span>";
+  }
+  draw();
+}
+var pageObserver;
+function warmNextPage(target, g) {
+  const next2 = target.querySelector('[data-do="next"]');
+  if (!next2 || !admin || exactCode || navigator.connection?.saveData || !window.IntersectionObserver)
+    return;
+  const params = { ...eid(), search, department, filter, page: offset + 1 };
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      if (g !== generation || !next2.isConnected || document.hidden || writing || dialog.open)
+        return;
+      api("guests.list", params).catch(() => {
+      });
+    },
+    { rootMargin: "120px 0px" }
+  );
+  pageObserver = observer;
+  observer.observe(next2);
+}
 function rosterPreview() {
   if (offset || search || filter || department || exactCode) return "";
   const id = event.event_id;
@@ -1246,7 +1285,7 @@ function rosterPreview() {
     (g) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${esc(g.full_name)}</div>`
   ).join("")}</section>`;
 }
-function findGuests(params) {
+function findGuests(params, manual) {
   const { eventId, search: search2, filter: filter2, department: department2, page: page2 } = params;
   if (!page2 && search2 !== void 0 && (search2 || filter2 || department2) && search2.length <= 150 && !/[\x00-\x1f]/.test(search2)) {
     const all = recentRoster(eventId);
@@ -1258,6 +1297,8 @@ function findGuests(params) {
       return { ...all, rows: rows2, total: rows2.length };
     }
   }
+  if (admin && !page2 && search2 === "" && !filter2 && !department2 && !exactCode && !manual)
+    return firstPage(eventId);
   return api("guests.list", params);
 }
 var vendors = /* @__PURE__ */ new Map();
@@ -1332,7 +1373,7 @@ async function list(generationId) {
     department,
     filter,
     page: offset
-  });
+  }, page === "manual");
   if (generationId !== generation) return "";
   guests = r.rows;
   const clearList = admin && page === "guests" && r.eventTotal ? `<div class="line roster-tools"><b>${t("ແຂກທັງໝົດ", "All guests")} · ${r.eventTotal}</b>
@@ -1736,10 +1777,7 @@ function poll() {
   timer = setTimeout(async () => {
     if (g !== generation || document.hidden) return;
     try {
-      const data = await api(
-        "dashboard.get",
-        page === "reports" && (department || filter) ? { ...eid(), department, filter } : eid()
-      );
+      const data = await overview(summaryParams(), admin);
       if (g !== generation) return;
       summary = data;
       delay = 15e3;
@@ -1772,6 +1810,7 @@ async function go(to, keep = false) {
     exactCode = false;
     offset = 0;
   }
+  pageObserver?.disconnect();
   if (to !== "team") members = null;
   page = to;
   main.dataset.screen = page;
@@ -1801,26 +1840,14 @@ async function go(to, keep = false) {
         target.innerHTML = html2;
         target.setAttribute("aria-busy", "false");
         draw();
+        warmNextPage(target, g);
         return;
       }
       if (page === "guest" && !selected) loadVendor("qrcode").catch(() => {
       });
-      if (page === "home" && !recentStats(eid())) {
-        summary = previousTotals(eid());
-        const pendingInfo = main.innerHTML;
-        main.innerHTML = header() + (summary ? dashboard() : eventStrip()) + pendingInfo;
-        if (summary) {
-          const note = main.querySelector(".sheet-progress");
-          note.innerHTML = '<span class="wheel"></span><span class="loading-label">' + t("ອັບເດດ", "Updating") + "</span>";
-          main.querySelector(".rate .line").prepend(note);
-        }
-        draw();
-      }
+      if (["home", "reports"].includes(page)) previewSummary();
       if (["home", "reports"].includes(page)) {
-        const data = await api(
-          "dashboard.get",
-          page === "reports" && (department || filter) ? { ...eid(), department, filter } : eid()
-        );
+        const data = await overview(summaryParams(), admin);
         if (g !== generation) return;
         summary = data;
       }
@@ -2294,6 +2321,10 @@ window.addEventListener("session-ended", () => {
   }
 });
 if (window.top === window) {
+  accountForm.addEventListener("focusin", (e) => {
+    if (!signingIn && e.target.matches("input")) connect().catch(() => {
+    });
+  });
   loginButton.disabled = false;
   accountForm.onsubmit = (e) => {
     e.preventDefault();
