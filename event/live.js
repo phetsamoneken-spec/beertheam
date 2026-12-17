@@ -1,5 +1,5 @@
 // public/live-app.js
-import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents, teamEnabled } from "./sheets.js?v=6.0";
+import { api, connect, disconnect, clearViews, recentStats, recentRoster, previousTotals, previousRoster, startSession, homeEvents, teamEnabled, passwordEnabled } from "./sheets.js?v=7.0";
 
 // public/pass.js
 async function renderPass(ticket, event2, date2, demo, t2) {
@@ -457,6 +457,43 @@ var ExternalLink = [
   ]
 ];
 
+// node_modules/lucide/dist/esm/icons/eye-off.js
+var EyeOff = [
+  "svg",
+  defaultAttributes,
+  [
+    [
+      "path",
+      {
+        d: "M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"
+      }
+    ],
+    ["path", { d: "M14.084 14.158a3 3 0 0 1-4.242-4.242" }],
+    [
+      "path",
+      {
+        d: "M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"
+      }
+    ],
+    ["path", { d: "m2 2 20 20" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/eye.js
+var Eye = [
+  "svg",
+  defaultAttributes,
+  [
+    [
+      "path",
+      {
+        d: "M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"
+      }
+    ],
+    ["circle", { cx: "12", cy: "12", r: "3" }]
+  ]
+];
+
 // node_modules/lucide/dist/esm/icons/globe.js
 var Globe = [
   "svg",
@@ -516,6 +553,17 @@ var LockKeyhole = [
     ["circle", { cx: "12", cy: "16", r: "1" }],
     ["rect", { x: "3", y: "10", width: "18", height: "12", rx: "2" }],
     ["path", { d: "M7 10V7a5 5 0 0 1 10 0v3" }]
+  ]
+];
+
+// node_modules/lucide/dist/esm/icons/log-in.js
+var LogIn = [
+  "svg",
+  defaultAttributes,
+  [
+    ["path", { d: "M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" }],
+    ["polyline", { points: "10 17 15 12 10 7" }],
+    ["line", { x1: "15", x2: "3", y1: "12", y2: "12" }]
   ]
 ];
 
@@ -764,6 +812,16 @@ var UserPlus = [
   ]
 ];
 
+// node_modules/lucide/dist/esm/icons/user-round.js
+var UserRound = [
+  "svg",
+  defaultAttributes,
+  [
+    ["circle", { cx: "12", cy: "8", r: "5" }],
+    ["path", { d: "M20 21a8 8 0 0 0-16 0" }]
+  ]
+];
+
 // node_modules/lucide/dist/esm/icons/users.js
 var Users = [
   "svg",
@@ -839,10 +897,59 @@ var date = (x) => (/* @__PURE__ */ new Date(x + "T00:00:00+07:00")).toLocaleDate
   timeZone: "Asia/Vientiane",
   dateStyle: "medium"
 });
-var symbols = { Scan, ScanLine, Search, ChevronLeft, Settings, House, Users, ChartColumn, Languages, CheckCircle: CircleCheckBig, Clock, RefreshCw, Camera, Calendar, Download, Check, Plus, Pencil, Trash2, Upload, QrCode, ChevronRight, Sheet, Image, Copy, Zap, X, TriangleAlert, CloudOff, Share2, Printer, AlertCircle: CircleAlert, LogOut, Tickets, Globe, LockKeyhole, ExternalLink, ShieldCheck, MapPin, ChevronDown, UserPlus };
+var symbols = {
+  Scan,
+  ScanLine,
+  Search,
+  ChevronLeft,
+  Settings,
+  House,
+  Users,
+  ChartColumn,
+  Languages,
+  CheckCircle: CircleCheckBig,
+  Clock,
+  RefreshCw,
+  Camera,
+  Calendar,
+  Download,
+  Check,
+  Plus,
+  Pencil,
+  Trash2,
+  Upload,
+  QrCode,
+  ChevronRight,
+  Sheet,
+  Image,
+  Copy,
+  Zap,
+  X,
+  TriangleAlert,
+  CloudOff,
+  Share2,
+  Printer,
+  AlertCircle: CircleAlert,
+  LogOut,
+  Tickets,
+  Globe,
+  Eye,
+  EyeOff,
+  LogIn,
+  UserRound,
+  LockKeyhole,
+  ExternalLink,
+  ShieldCheck,
+  MapPin,
+  ChevronDown,
+  UserPlus
+};
 function draw() {
   for (const target of document.querySelectorAll("i[data-lucide]")) {
-    const id = target.dataset.lucide.replace(/(^|-)(.)/g, (_, prefix, c) => c.toUpperCase());
+    const id = target.dataset.lucide.replace(
+      /(^|-)(.)/g,
+      (_, prefix, c) => c.toUpperCase()
+    );
     if (!Object.hasOwn(symbols, id)) continue;
     const svg = createElement$1(symbols[id]);
     svg.setAttribute("aria-hidden", "true");
@@ -1378,19 +1485,48 @@ async function memberList(g) {
     <section class="member-list">${members.rows.map((m, i) => {
     const scope = m.role === "staff" ? members.events.filter((x) => m.grants.includes(x.id)).map((x) => x.name).join(", ") || t("ຍັງບໍ່ໄດ້ມອບໝາຍ", "Unassigned") : t("ທຸກງານ", "All events");
     return `<div class="member"><span class="avatar">${esc(m.name[0])}</span><div class="member-info"><b>${esc(m.name)}</b>
-        <small>${esc(m.email)}</small><small>${esc(scope)}</small></div>
+        <small>${esc(m.username || m.email)}</small><small>${esc(scope)}</small></div>
         <span class="badge ${m.role}">${roleLabel(m.role)}</span>
-        ${managerTools() && m.role !== "admin" ? `<div class="row">${btn("member-edit:" + i, t("ແກ້ໄຂ", "Edit"), "pencil", "clear")}${btn("member-remove:" + i, t("ລົບ", "Remove"), "trash-2", "red")}</div>` : ""}</div>`;
+        ${managerTools() && m.role !== "admin" ? `<div class="row">${passwordEnabled() ? btn("member-activate:" + i, t("ອອກລະຫັດ", "Issue code"), "lock-keyhole", "") : ""}${btn("member-edit:" + i, t("ແກ້ໄຂ", "Edit"), "pencil", "clear")}${btn("member-remove:" + i, t("ລົບ", "Remove"), "trash-2", "red")}</div>` : ""}</div>`;
   }).join("")}</section>`;
+}
+function showActivation(result2) {
+  modal(`<h2>${t("ລະຫັດເປີດບັນຊີ", "Activation code")}</h2>
+    <b>${t("ຊື່ຜູ້ໃຊ້", "Username")} · ${esc(result2.username)}</b>
+    <input id="issued-code" readonly aria-label="Activation code" value="${esc(result2.activation)}">
+    <p>${t("ສົ່ງໃຫ້ສະມາຊິກຄົນນີ້ໂດຍກົງ. ໃຊ້ໄດ້ຄັ້ງດຽວພາຍໃນ 24 ຊົ່ວໂມງ.", "Send privately to this member. Valid once within 24 hours.")}</p>
+    <button type="button" id="copy-code" class="primary">${icon("copy")}${t("ຄັດລອກລະຫັດ", "Copy code")}</button>`);
+  const code = $("#issued-code"), copy = $("#copy-code");
+  dialog.querySelector("[data-do=cancel]").textContent = t("ປິດ", "Close");
+  dialog.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  copy.onclick = async () => {
+    code.select();
+    try {
+      await navigator.clipboard.writeText(code.value);
+      copy.textContent = t("ຄັດລອກແລ້ວ", "Copied");
+    } catch {
+      copy.textContent = t("ກົດຄ້າງເພື່ອຄັດລອກ", "Press and hold to copy");
+    }
+  };
+  function clearCode() {
+    if (dialog.open && code.isConnected) return;
+    code.remove();
+    dialog.removeEventListener("close", clearCode);
+  }
+  dialog.addEventListener("close", clearCode);
 }
 function memberDialog(action, i) {
   if (!managerTools() || !members) throw Error("FORBIDDEN");
   const adding = action === "member-add", removing = action === "member-remove";
   const m = adding ? { name: "", role: "staff", grants: [] } : members.rows[i];
   if (!m || m.role === "admin") throw Error("FORBIDDEN");
-  const heading = adding ? t("ເພີ່ມສະມາຊິກ", "Add member") : removing ? t("ລົບສະມາຊິກບໍ?", "Remove member?") : t("ແກ້ໄຂສິດ", "Edit member");
-  modal(`<h2>${heading}</h2>${adding ? input("email", t("ອີເມວຮັບລະຫັດ", "Email for sign-in codes"), "", "email") : `<b>${esc(m.email)}</b>`}
-    ${removing ? `<p>${t("ລົບບັນຊີ ແລະ ສິດເຂົ້າງານອອກຈາກ Google Sheets ທັນທີ", "This removes the account and event access from Google Sheets immediately.")}</p>
+  const issuing = action === "member-activate";
+  const heading = issuing ? t("ອອກລະຫັດເປີດບັນຊີ?", "Issue activation code?") : adding ? t("ເພີ່ມສະມາຊິກ", "Add member") : removing ? t("ລົບສະມາຊິກບໍ?", "Remove member?") : t("ແກ້ໄຂສິດ", "Edit member");
+  modal(`<h2>${heading}</h2>${adding ? passwordEnabled() ? input("username", t("ຊື່ຜູ້ໃຊ້ · 3–40 ຕົວ", "Username · 3–40 characters")).replace('maxlength="150"', 'maxlength="40" minlength="3" autocapitalize="none" autocomplete="off"') : input("email", t("ອີເມວຮັບລະຫັດ", "Email for sign-in codes"), "", "email") : `<b>${esc(m.username || m.email)}</b>`}
+    ${issuing ? `<p>${t("ລະຫັດເກົ່າຈະໃຊ້ບໍ່ໄດ້ ແລະ ສະມາຊິກຕ້ອງເປີດບັນຊີໃໝ່.", "This signs the member out and replaces their password or previous code.")}</p>${submit(t("ອອກລະຫັດ", "Issue code"))}` : removing ? `<p>${t("ລົບບັນຊີ ແລະ ສິດເຂົ້າງານອອກຈາກ Google Sheets ທັນທີ", "This removes the account and event access from Google Sheets immediately.")}</p>
       <button type="submit" class="red confirm-all">${t("ຢືນຢັນລົບ", "Confirm removal")}</button>` : input("name", t("ຊື່", "Name"), m.name) + `<label>${t("ສິດໃຊ້ງານ", "Role")}
       <select name="role">${options(
     ["staff", "manager"].map((k) => [k, roleLabel(k)]),
@@ -1416,9 +1552,9 @@ function memberDialog(action, i) {
     const button = form.querySelector("[type=submit],button.primary");
     if (button.disabled) return;
     const fields = new FormData(form);
-    const data = adding ? { email: fields.get("email") } : { id: m.id };
+    const data = adding ? passwordEnabled() ? { username: fields.get("username") } : { email: fields.get("email") } : { id: m.id };
     const warning = form.querySelector(".form-warning");
-    if (!removing) {
+    if (!removing && !issuing) {
       data.role = role.value;
       data.name = fields.get("name");
       data.grants = role.value === "staff" ? fields.getAll("grants") : [];
@@ -1434,14 +1570,22 @@ function memberDialog(action, i) {
     form.querySelector("[data-do=cancel]").disabled = true;
     dialog.oncancel = (e) => e.preventDefault();
     try {
-      await api(
-        removing ? "members.remove" : adding ? "members.add" : "members.edit",
+      const result2 = await api(
+        issuing ? "members.activate" : removing ? "members.remove" : adding ? "members.add" : "members.edit",
         data
       );
       notify(t("ບັນທຶກໃນ Google Sheets ແລ້ວ", "Saved to Google Sheets."), true);
       await go("team");
+      if (result2.activation && page === "team" && managerTools())
+        showActivation(result2);
     } catch (err) {
-      warning.textContent = msg(err.message);
+      warning.textContent = {
+        USERNAME_TAKEN: t("ມີຊື່ຜູ້ໃຊ້ນີ້ແລ້ວ", "Username already in use."),
+        BAD_USERNAME: t(
+          "ໃຊ້ອັກສອນລາວ ຫຼື ອັງກິດ, ຕົວເລກ ແລະ . _ - ລວມ 3–40 ຕົວ",
+          "Use 3–40 Lao or English letters, digits, dots, underscores or hyphens."
+        )
+      }[err.message] || msg(err.message);
     } finally {
       button.disabled = false;
       form.querySelector("[data-do=cancel]").disabled = false;
@@ -1596,6 +1740,7 @@ async function act(action) {
       lang = lang === "lo" ? "en" : "lo";
       return go(page);
     case "member-add":
+    case "member-activate":
     case "member-edit":
     case "member-remove":
       return memberDialog(k, i);
@@ -1603,7 +1748,7 @@ async function act(action) {
       clearTimeout(timer);
       ++generation;
       stopCamera();
-      const wasMember = user.role !== "admin";
+      const wasMember = passwordEnabled() || user.role !== "admin";
       user = null;
       nav.hidden = true;
       main.replaceChildren();
@@ -1835,12 +1980,21 @@ window.ononline = () => {
 };
 window.onoffline = () => notify(msg("OFFLINE_PENDING"));
 function scanStats() {
-  return summary ? '<div class="grid">' + stats() + "</div>" : btn("scan-stats", t("ເບິ່ງຍອດເຊັກອິນ", "Show check-in totals"), "chart-column", "clear");
+  return summary ? '<div class="grid">' + stats() + "</div>" : btn(
+    "scan-stats",
+    t("ເບິ່ງຍອດເຊັກອິນ", "Show check-in totals"),
+    "chart-column",
+    "clear"
+  );
 }
 function refreshButton() {
-  if (!["events", "guests", "manual"].includes(page) && page !== "home") return "";
+  if (!["events", "guests", "manual"].includes(page) && page !== "home")
+    return "";
   const label = t("ໂຫຼດໃໝ່", "Refresh");
-  return btn("refresh", "", "refresh-cw", "icon").replace("<button", `<button aria-label="${label}" title="${label}"`);
+  return btn("refresh", "", "refresh-cw", "icon").replace(
+    "<button",
+    `<button aria-label="${label}" title="${label}"`
+  );
 }
 var join = document.querySelector("#join");
 var alternate = document.querySelector("#alternate");
@@ -1853,17 +2007,150 @@ var memberEmail = $("#member-email");
 var otp = $("#otp");
 var memberSubmit = $("#member-submit");
 var restart = $("#restart");
+var accountForm = $("#credentials");
+var classic = $("#classic");
+var methods = $("#methods");
+var loginButton = $("#sign-in");
+var loginPopup = $("#retry-login");
+var activate = $("#activate");
+var password = $("#password");
+var showPassword = $("#reveal");
+var confirmation = $("#confirm-password");
+var activation = $("#activation");
+var loginUser = $("#username");
+var formLabels = [
+  ["#username-label", "Username"],
+  ["#password-label", "Password"],
+  ["#activate summary", "Activate existing account"],
+  ["#repeat-label", "Confirm new password"],
+  ["#activation-label", "One-time activation code"],
+  [
+    "#activation-help",
+    "Set a password of at least 10 characters above. Use the code from your admin or, for the owner, the admin inbox."
+  ],
+  ["#sign-in span", "Sign in"],
+  ["#retry-login", "Retry in a new window"]
+].map(([selector, en]) => [selector, $(selector).textContent, en]);
+function updateMethods() {
+  methods.textContent = classic.hidden ? t("ເຂົ້າດ້ວຍວິທີເດີມ · Google / OTP", "Previous login · Google / OTP") : t("ໃຊ້ຊື່ຜູ້ໃຊ້ ແລະ ລະຫັດຜ່ານ", "Use username and password");
+  showPassword.setAttribute(
+    "aria-label",
+    password.type === "password" ? t("ສະແດງລະຫັດຜ່ານ", "Show password") : t("ເຊື່ອງລະຫັດຜ່ານ", "Hide password")
+  );
+}
+function maskPassword(mask) {
+  password.type = mask ? "password" : "text";
+  showPassword.innerHTML = icon(mask ? "eye" : "eye-off");
+  updateMethods();
+  draw();
+}
+function updateActivation() {
+  confirmation.disabled = activation.disabled = !activate.open;
+  password.autocomplete = activate.open ? "new-password" : "current-password";
+  if (!activate.open) confirmation.value = activation.value = "";
+}
+var signingIn = false;
+async function signInWithPassword(popup) {
+  if (signingIn || !accountForm.reportValidity()) return;
+  notice.dataset.error = "true";
+  const data = { username: loginUser.value.trim(), password: password.value };
+  if (!data.username || data.password.length < 10) {
+    notice.textContent = t(
+      "ໃສ່ຊື່ຜູ້ໃຊ້ ແລະ ລະຫັດຜ່ານຢ່າງໜ້ອຍ 10 ຕົວ",
+      "Enter a username and a password of at least 10 characters."
+    );
+    return;
+  }
+  if (activate.open) {
+    data.activation = activation.value.trim().toLowerCase();
+    if (confirmation.value !== data.password || !/^[a-f0-9]{24}$/.test(data.activation)) {
+      notice.textContent = t(
+        "ກວດວ່າລະຫັດຜ່ານທັງສອງກົງກັນ ແລະ ໃສ່ລະຫັດເປີດບັນຊີ 24 ຕົວ",
+        "Check that the passwords match and enter your 24-character activation code."
+      );
+      return;
+    }
+  }
+  maskPassword(true);
+  loginPopup.hidden = true;
+  signingIn = true;
+  accountForm.inert = true;
+  loginButton.disabled = locale.disabled = methods.disabled = true;
+  notice.removeAttribute("data-error");
+  notice.textContent = popup ? t(
+    "ເປີດໜ້າຕ່າງໃໝ່ຄ້າງໄວ້ ແລ້ວກັບມາໜ້ານີ້",
+    "Keep the new window open and return here."
+  ) : t("ກຳລັງກວດບັນຊີ…", "Checking your account…");
+  try {
+    await connect(popup, true);
+    if (!passwordEnabled()) throw Error("UPDATE");
+    await api("team.login", data);
+    accountForm.reset();
+    activate.open = false;
+    notice.textContent = t("ກຳລັງໂຫຼດຂໍ້ມູນງານ…", "Loading events…");
+    const profile = await startSession();
+    if (!["admin", "manager", "staff"].includes(profile?.role) || typeof profile.name !== "string")
+      throw Error("FORBIDDEN");
+    user = profile;
+    admin = user.role !== "staff";
+    document.title = "Event Hub";
+    await go("home");
+  } catch (err) {
+    disconnect();
+    notice.dataset.error = "true";
+    const errors = {
+      BAD_LOGIN: t(
+        "ຊື່ຜູ້ໃຊ້ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກ. ຖ້າເປັນຄັ້ງທຳອິດ ໃຫ້ກວດລະຫັດເປີດບັນຊີ.",
+        "Check your username and password. For first use, check your activation code."
+      ),
+      UPDATE: t(
+        "ຕ້ອງອັບເດດ Code.gs ເປັນ V7 ກ່ອນ. ລະຫວ່າງນີ້ໃຊ້ວິທີເດີມດ້ານລຸ່ມ.",
+        "Install Code.gs V7 for password login. Until then, use the previous login below."
+      ),
+      RATE_LIMIT: t(
+        "ລອງຫຼາຍຄັ້ງເກີນໄປ. ລໍຖ້າ 5 ນາທີ ແລ້ວລອງໃໝ່.",
+        "Too many attempts. Wait five minutes and retry."
+      ),
+      BLOCKED: t(
+        "ອະນຸຍາດໃຫ້ເປີດໜ້າຕ່າງໃໝ່ ແລ້ວລອງອີກຄັ້ງ.",
+        "Allow pop-ups and try again."
+      )
+    };
+    loginPopup.hidden = ["BAD_LOGIN", "RATE_LIMIT", "UPDATE"].includes(
+      err.message
+    );
+    notice.textContent = errors[err.message] || t(
+      "ຕິດຕໍ່ເຊີບເວີບໍ່ໄດ້. ກວດອິນເຕີເນັດ ຫຼື ລອງເປີດໜ້າຕ່າງໃໝ່.",
+      "Cannot reach Event Hub. Check your connection or retry in a new window."
+    );
+  } finally {
+    signingIn = accountForm.inert = loginButton.disabled = locale.disabled = methods.disabled = false;
+  }
+}
 var labels = [
+  ...formLabels,
   ["#team-tab", teamTab.textContent, "Manager & staff"],
   ["#email-label", $("#email-label").textContent, "Member email"],
   ["#otp-label", $("#otp-label").textContent, "Six-digit code from your email"],
   ["#restart", restart.textContent, "Change email or request a new code"],
   ["#locale span", "English", "ພາສາລາວ"],
   ["#greeting", $("#greeting").textContent, "Log in"],
-  ["#intro", $("#intro").textContent, "Use the event organizer’s Google account to access Event Hub."],
+  [
+    "#intro",
+    $("#intro").textContent,
+    "Use the event organizer’s Google account to access Event Hub."
+  ],
   ["#join span", $("#join span").textContent, "Sign in with Google"],
-  ["#alternate span", $("#alternate span").textContent, "Sign in in a new window"],
-  [".sign-in small span", $(".sign-in small span").textContent, "Authorized accounts only"]
+  [
+    "#alternate span",
+    $("#alternate span").textContent,
+    "Sign in in a new window"
+  ],
+  [
+    ".sign-in small span",
+    $(".sign-in small span").textContent,
+    "Authorized accounts only"
+  ]
 ];
 locale.onclick = () => {
   lang = lang === "lo" ? "en" : "lo";
@@ -1871,19 +2158,28 @@ locale.onclick = () => {
   document.title = t("ເຂົ້າສູ່ລະບົບ", "Log in") + " · Event Hub";
   for (const [selector, lo, en] of labels) $(selector).textContent = t(lo, en);
   updateLogin();
+  updateMethods();
 };
 window.addEventListener("sheets-wait", ({ detail }) => {
   const target = notice.isConnected ? notice : main.querySelector(".sheet-progress");
-  if (target) target.textContent = t("ກຳລັງລໍຖ້າ Google Sheets · ລອງໃໝ່ ", "Waiting for Google Sheets · Retry ") + detail + "/3";
+  if (target)
+    target.textContent = t(
+      "ກຳລັງລໍຖ້າ Google Sheets · ລອງໃໝ່ ",
+      "Waiting for Google Sheets · Retry "
+    ) + detail + "/3";
 });
 async function enter(popup) {
   lockLogin(true);
   notice.removeAttribute("data-error");
-  notice.textContent = popup ? t("ເປີດໜ້າຕ່າງ Google ຄ້າງໄວ້ ແລ້ວກັບມາໜ້ານີ້.", "Keep the Google window open and return here.") : t("ກຳລັງກວດບັນຊີ Google…", "Checking Google account…");
+  notice.textContent = popup ? t(
+    "ເປີດໜ້າຕ່າງ Google ຄ້າງໄວ້ ແລ້ວກັບມາໜ້ານີ້.",
+    "Keep the Google window open and return here."
+  ) : t("ກຳລັງກວດບັນຊີ Google…", "Checking Google account…");
   try {
     const member = !memberLogin.hidden;
     if (!member || otp.disabled) await connect(popup, member);
     if (member) {
+      if (passwordEnabled()) throw Error("PASSWORD_ONLY");
       if (!teamEnabled()) throw Error("UPDATE");
       const email = memberEmail.value.trim();
       if (otp.disabled) {
@@ -1891,7 +2187,10 @@ async function enter(popup) {
         memberEmail.readOnly = true;
         otp.disabled = false;
         notice.dataset.error = "false";
-        notice.textContent = t("ຖ້າມີສິດ ຈະໄດ້ຮັບລະຫັດທີ່ໃຊ້ໄດ້ 5 ນາທີ. ກວດເບິ່ງອີເມວ.", "If invited, check your inbox for a code valid for 5 minutes.");
+        notice.textContent = t(
+          "ຖ້າມີສິດ ຈະໄດ້ຮັບລະຫັດທີ່ໃຊ້ໄດ້ 5 ນາທີ. ກວດເບິ່ງອີເມວ.",
+          "If invited, check your inbox for a code valid for 5 minutes."
+        );
         lockLogin(false);
         updateLogin();
         otp.focus();
@@ -1925,19 +2224,33 @@ async function enter(popup) {
       FORBIDDEN: "ກະລຸນາໃຊ້ບັນຊີ Google ຂອງ Admin.",
       SCHEMA: "ກະລຸນາກວດຫົວຖັນໃນ Google Sheets."
     }[err.message] || "ບໍ່ສາມາດໂຫຼດຂໍ້ມູນໄດ້. ກະລຸນາລອງໃໝ່.";
-    if (lang === "en") notice.textContent = {
-      BUSY_RETRY: "Google Sheets is busy. Close other Event Hub tabs and try again.",
-      NO_LINK: "Unable to connect. Try signing in through a new window.",
-      CLOSED: "The sign-in window was closed. Try again.",
-      BLOCKED: "Allow pop-ups for this site and try again.",
-      FORBIDDEN: "Sign in with the administrator’s Google account.",
-      SCHEMA: "Check the column headers in Google Sheets."
-    }[err.message] || "Unable to load the data. Try again.";
+    if (lang === "en")
+      notice.textContent = {
+        BUSY_RETRY: "Google Sheets is busy. Close other Event Hub tabs and try again.",
+        NO_LINK: "Unable to connect. Try signing in through a new window.",
+        CLOSED: "The sign-in window was closed. Try again.",
+        BLOCKED: "Allow pop-ups for this site and try again.",
+        FORBIDDEN: "Sign in with the administrator’s Google account.",
+        SCHEMA: "Check the column headers in Google Sheets."
+      }[err.message] || "Unable to load the data. Try again.";
     if (!memberLogin.hidden) {
       const special = {
-        BAD_OTP: t("ລະຫັດບໍ່ຖືກ ຫຼື ໝົດອາຍຸ. ກວດອີເມວ ຫຼື ຂໍໃໝ່.", "Invalid or expired code. Check your email or request another."),
-        UPDATE: t("Admin ຕ້ອງອັບເດດ Code.gs V6 ກ່ອນ", "Ask the admin to install Code.gs V6."),
-        RATE_LIMIT: t("ກະລຸນາລໍຖ້າກ່ອນຂໍລະຫັດໃໝ່", "Please wait before requesting another code."),
+        PASSWORD_ONLY: t(
+          "ກັບໄປໃຊ້ຊື່ຜູ້ໃຊ້ ແລະ ລະຫັດຜ່ານ. ຂໍລະຫັດເປີດບັນຊີຈາກ Admin.",
+          "Use your username and password. Ask your admin for an activation code."
+        ),
+        BAD_OTP: t(
+          "ລະຫັດບໍ່ຖືກ ຫຼື ໝົດອາຍຸ. ກວດອີເມວ ຫຼື ຂໍໃໝ່.",
+          "Invalid or expired code. Check your email or request another."
+        ),
+        UPDATE: t(
+          "Admin ຕ້ອງອັບເດດ Code.gs V6 ກ່ອນ",
+          "Ask the admin to install Code.gs V6."
+        ),
+        RATE_LIMIT: t(
+          "ກະລຸນາລໍຖ້າກ່ອນຂໍລະຫັດໃໝ່",
+          "Please wait before requesting another code."
+        ),
         FORBIDDEN: msg("FORBIDDEN")
       };
       notice.textContent = special[err.message] || notice.textContent;
@@ -1946,7 +2259,17 @@ async function enter(popup) {
   }
 }
 function lockLogin(value) {
-  for (const el of [ownerTab, teamTab, memberSubmit, locale, join, alternate, restart]) el.disabled = value;
+  for (const el of [
+    methods,
+    ownerTab,
+    teamTab,
+    memberSubmit,
+    locale,
+    join,
+    alternate,
+    restart
+  ])
+    el.disabled = value;
   memberEmail.readOnly = value || !otp.disabled;
   otp.readOnly = value;
 }
@@ -1979,6 +2302,25 @@ window.addEventListener("session-ended", () => {
   }
 });
 if (window.top === window) {
+  loginButton.disabled = false;
+  accountForm.onsubmit = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    signInWithPassword(false);
+  };
+  loginPopup.onclick = () => signInWithPassword(true);
+  activate.ontoggle = updateActivation;
+  showPassword.onclick = () => maskPassword(password.type !== "password");
+  methods.onclick = () => {
+    accountForm.reset();
+    activate.open = false;
+    classic.hidden = !classic.hidden;
+    accountForm.hidden = !classic.hidden;
+    switchLogin(false);
+    loginPopup.hidden = true;
+    maskPassword(true);
+    if (classic.hidden) loginUser.focus();
+  };
   ownerTab.onclick = () => switchLogin(false);
   teamTab.onclick = restart.onclick = () => switchLogin(true);
   memberLogin.onsubmit = (ev) => {
@@ -2013,11 +2355,14 @@ lucide/dist/esm/icons/cloud-off.js:
 lucide/dist/esm/icons/copy.js:
 lucide/dist/esm/icons/download.js:
 lucide/dist/esm/icons/external-link.js:
+lucide/dist/esm/icons/eye-off.js:
+lucide/dist/esm/icons/eye.js:
 lucide/dist/esm/icons/globe.js:
 lucide/dist/esm/icons/house.js:
 lucide/dist/esm/icons/image.js:
 lucide/dist/esm/icons/languages.js:
 lucide/dist/esm/icons/lock-keyhole.js:
+lucide/dist/esm/icons/log-in.js:
 lucide/dist/esm/icons/log-out.js:
 lucide/dist/esm/icons/map-pin.js:
 lucide/dist/esm/icons/pencil.js:
@@ -2037,6 +2382,7 @@ lucide/dist/esm/icons/trash-2.js:
 lucide/dist/esm/icons/triangle-alert.js:
 lucide/dist/esm/icons/upload.js:
 lucide/dist/esm/icons/user-plus.js:
+lucide/dist/esm/icons/user-round.js:
 lucide/dist/esm/icons/users.js:
 lucide/dist/esm/icons/x.js:
 lucide/dist/esm/icons/zap.js:

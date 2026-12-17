@@ -1262,3 +1262,144 @@ main:not(.home) .hero select option {
 .staff-home .latest {
   grid-column: 1/-1;
 }
+
+/* Shared account sign-in */
+#credentials {
+  gap: 15px;
+}
+#credentials label {
+  color: var(--navy);
+  font-size: 14px;
+  gap: 7px;
+}
+.login-input {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.login-input > svg {
+  position: absolute;
+  left: 15px;
+  color: var(--muted);
+  width: 19px;
+  pointer-events: none;
+}
+.login-input input {
+  padding: 10px 44px;
+  height: 51px;
+  font-weight: 500;
+}
+#reveal {
+  position: absolute;
+  right: 4px;
+  min-height: 42px;
+  width: 42px;
+  color: var(--blue);
+}
+#activate summary {
+  color: var(--blue);
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 0;
+}
+#activate[open] {
+  background: #f1f8f6;
+  padding: 12px 15px;
+  border-radius: 14px;
+}
+#activate .stack {
+  margin-top: 8px;
+}
+#activation-help {
+  font-size: 13px;
+  line-height: 1.65;
+}
+#activate input {
+  background: #fff;
+}
+#sign-in {
+  min-height: 52px;
+  box-shadow: 0 5px 14px #006a6320;
+}
+#methods,
+#retry-login {
+  color: var(--blue);
+  font-size: 13px;
+  min-height: 38px;
+  padding: 6px;
+}
+#notice {
+  line-height: 1.6;
+}
+#credentials .login-input input,
+#activate input {
+  font-size: 16px;
+}
+#credentials[hidden] + #classic {
+  gap: 10px;
+}
+#credentials:not([hidden]) {
+  animation: arrive 0.25s ease-out;
+}
+.sign-in .key {
+  margin: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+}
+.sign-in .key svg {
+  width: 26px;
+  height: 26px;
+}
+.sign-in:has(#credentials:not([hidden])) {
+  gap: 12px;
+}
+.access {
+  padding-block: 68px 40px;
+}
+@media (max-width: 760px) {
+  .access {
+    padding-block: 24px;
+  }
+  .showcase {
+    font-size: clamp(7px, min(2.6vw, 1.12svh), 10px);
+  }
+  .sign-in:has(#credentials:not([hidden])) {
+    gap: 9px;
+  }
+  #credentials {
+    gap: 12px;
+  }
+  #locale {
+    top: 23px;
+  }
+  .sign-in small {
+    padding-top: 14px;
+  }
+}
+.member .row {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+#issued-code {
+  font: 600 16px/1.5 monospace;
+  text-align: center;
+  color: var(--blue);
+}
+@media (max-width: 700px) {
+  .member:has([data-do^="member-activate"]) {
+    flex-wrap: wrap;
+  }
+  .member .row:has([data-do^="member-activate"]) {
+    width: 100%;
+    gap: 3px;
+  }
+  .member .row button {
+    padding: 6px 9px;
+    gap: 4px;
+  }
+  #issued-code {
+    font-size: 14px;
+  }
+}

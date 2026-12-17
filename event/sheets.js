@@ -6,7 +6,10 @@ let frame, popup, channel;
 let homeBatch = false;
 let teamVersion = 0;
 export function teamEnabled() {
-  return teamVersion === 6;
+  return teamVersion === 6 || passwordEnabled();
+}
+export function passwordEnabled() {
+  return teamVersion === 7;
 }
 const inflight = new Map();
 
