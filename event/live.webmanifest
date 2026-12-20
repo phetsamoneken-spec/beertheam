@@ -3,8 +3,8 @@
   "short_name": "Event Hub",
   "display": "standalone",
   "start_url": "./",
-  "theme_color": "#064c4c",
-  "background_color": "#f3f7f6",
+  "theme_color": "#ffda24",
+  "background_color": "#fffdf6",
   "icons": [
     {
       "src": "192.png",
