@@ -1,12 +1,12 @@
 // Static allowlist only. Neither API responses nor user data enter CacheStorage.
-const version = "event-hub-pages-v8-5427bad453b8ab";
+const version = "event-hub-pages-v8-40d2af2161a39d";
 const scope = self.registration.scope;
 const assets = [
   "index.html",
   "live.webmanifest",
-  "live.js?v=8.0",
-  "live.css?v=8.0",
-  "sheets.js?v=8.0",
+  "live.js?v=8.0.1",
+  "live.css?v=8.0.1",
+  "sheets.js?v=8.0.1",
   "demo.html",
   "style.css",
   "app.js",

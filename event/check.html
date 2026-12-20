@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="lo">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com; style-src 'self' 'unsafe-inline'; object-src 'none'; form-action 'none'; base-uri 'none'">
+  <title>ກວດການເຊື່ອມຕໍ່ · Event Hub</title>
+  <link rel="icon" href="./192.png">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./live.css?v=8.0.1">
+  <style>
+    body{display:grid;place-items:center;min-height:100svh;margin:0;padding:20px}
+    section{width:min(100%,460px);padding:clamp(20px,5vw,32px);gap:18px}
+    strong{color:var(--blue);font-size:20px}
+    h1{font-size:22px;line-height:1.5}
+    output{display:block;border-radius:12px;padding:16px;background:var(--light);color:var(--navy);font-weight:600}
+    output[data-state=error]{background:#ffe8eb;color:#972337}
+    output[data-state=legacy]{background:#fff0be;color:#754303}
+    small{color:var(--muted);font-size:14px}
+    a.button{text-decoration:none}
+  </style>
+  <script type="module" src="./check.js?v=8.0.1"></script>
+</head>
+<body>
+  <section>
+    <strong>Event Hub · 8.0.1</strong>
+    <h1>ກວດການເຊື່ອມຕໍ່ Apps Script</h1>
+    <output role="status" aria-live="polite">ກຳລັງເຊື່ອມຕໍ່…</output>
+    <small>ໜ້ານີ້ກວດວ່າ Apps Script ຕອບກັບໄດ້ຫຼືບໍ່. ບໍ່ໄດ້ເຂົ້າບັນຊີ ຫຼື ອ່ານລາຍຊື່ແຂກ.</small>
+    <a class="button primary" href="./?v=8.0.1">ເປີດ Event Hub</a>
+    <button disabled>ກວດອີກຄັ້ງ</button>
+  </section>
+</body>
+</html>

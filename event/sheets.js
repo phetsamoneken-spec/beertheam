@@ -1,7 +1,7 @@
 // The public deployment URL identifies the service. The hidden Apps Script frame holds the signed-in session.
 // No Sheet IDs, account details, credentials or guest records are stored here.
 const endpoint =
-  "https://script.google.com/macros/s/AKfycby-FSRGkZH8ysqxt6rSHF7QQKlbWplq0tP-VrVl_vqUi7u3-ui6Ng8sIN2TKu_pPpg3DA/exec";
+  "https://script.google.com/macros/s/AKfycbx9CChwRGrgEIAlTfl2eYuTTcgPS52hK80CvGUpxrMuYqioL7ju70E-raXkqm5Qi-5JfQ/exec";
 let frame, channel, opening;
 let express = false;
 export const expressEnabled = () => express;
