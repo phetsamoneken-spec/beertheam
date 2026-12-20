@@ -1,13 +1,20 @@
-const cache = "event-hub-pages-v4";
-const shell = [
-  "/demo.html",
-  "/style.css",
-  "/app.js",
-  "/guests.xlsx",
-  "/excel-worker.js",
-  "/192.png",
-  "/512.png",
-  "/manifest.webmanifest",
+// Static allowlist only. Neither API responses nor user data enter CacheStorage.
+const version = "event-hub-pages-v8-5427bad453b8ab";
+const scope = self.registration.scope;
+const assets = [
+  "index.html",
+  "live.webmanifest",
+  "live.js?v=8.0",
+  "live.css?v=8.0",
+  "sheets.js?v=8.0",
+  "demo.html",
+  "style.css",
+  "app.js",
+  "guests.xlsx",
+  "excel-worker.js",
+  "192.png",
+  "512.png",
+  "manifest.webmanifest",
   ...[
     "qrcode.js",
     "read-excel-file.min.js",
@@ -16,37 +23,46 @@ const shell = [
     "lucide.min.js",
     "inter-latin-wght-normal.woff2",
     "noto-sans-lao-lao-wght-normal.woff2",
-  ].map((x) => "/vendor/" + x),
-].map(path=>new URL("."+path,self.registration.scope).pathname);
+  ].map((x) => "vendor/" + x),
+].map((x) => new URL(x, scope).href);
+const index = assets[0];
 self.oninstall = (e) =>
-  e.waitUntil(caches.open(cache).then((c) => c.addAll(shell)).then(() => self.skipWaiting()));
-self.onmessage = (e) => {
-  if (e.data === "activate") self.skipWaiting();
-};
+  e.waitUntil(
+    (async () => {
+      const cache = await caches.open(version);
+      await cache.addAll(
+        assets.map(
+          (url) => new Request(url, { cache: "reload", credentials: "omit" }),
+        ),
+      );
+      await self.skipWaiting();
+    })(),
+  );
 self.onactivate = (e) =>
   e.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((k) => k.startsWith("event-hub-pages-") && k !== cache)
-            .map((k) => caches.delete(k)),
-        ),
-      ),
+    (async () => {
+      for (const key of await caches.keys())
+        if (key.startsWith("event-hub-pages-") && key !== version)
+          await caches.delete(key);
+      await self.clients.claim();
+    })(),
   );
 self.onfetch = (e) => {
-  const url = new URL(e.request.url);
+  const req = e.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  let key = url.href;
   if (
-    e.request.method === "GET" &&
-    url.origin === self.location.origin &&
-    shell.includes(url.pathname) &&
-    !url.search
+    req.mode === "navigate" &&
+    (url.origin + url.pathname === scope || url.origin + url.pathname === index)
   )
-    e.respondWith(
-      caches
-        .open(cache)
-        .then((c) => c.match(e.request))
-        .then((r) => r || fetch(e.request)),
-    );
+    key = index;
+  if (!assets.includes(key)) return;
+  e.respondWith(
+    caches
+      .open(version)
+      .then((c) => c.match(key))
+      .then((hit) => hit || fetch(req)),
+  );
 };

@@ -3,6 +3,8 @@
 const endpoint =
   "https://script.google.com/macros/s/AKfycby-FSRGkZH8ysqxt6rSHF7QQKlbWplq0tP-VrVl_vqUi7u3-ui6Ng8sIN2TKu_pPpg3DA/exec";
 let frame, channel, opening;
+let express = false;
+export const expressEnabled = () => express;
 let homeBatch = false;
 let teamVersion = 0;
 export function teamEnabled() {
@@ -41,6 +43,7 @@ export function disconnect() {
   clearViews();
   channel?.close();
   channel = null;
+  express = false;
   homeBatch = false;
   teamVersion = 0;
   frame?.remove();
@@ -89,6 +92,7 @@ function openRelay() {
       if (frame !== relay || !descendant(e.source, relay.contentWindow)) return;
       cleanup();
       teamVersion = e.data.teamVersion || 0;
+      express = e.data.express === 8;
       homeBatch = e.data.homeBatch === 1;
       channel = e.ports[0];
       channel.onmessage = receive;
@@ -141,6 +145,7 @@ function schedule(shared, run) {
 }
 const reads = new Map();
 const repeatable = new Set([
+  "roster.sync",
   "auth.me",
   "home.open",
   "events.list",
@@ -304,12 +309,7 @@ export function api(action, params = {}, id = crypto.randomUUID()) {
     (data) => {
       if (key && reads.get(key) === result && channel === session) {
         if (action === "home.open") {
-          remember("events.list", {}, data.events);
-          if (data.eventId && data.totals) {
-            remember("dashboard.get", { eventId: data.eventId }, data.totals);
-            if (data.roster)
-              remember("guests.list", rosterParams(data.eventId), data.roster);
-          }
+          prime(data);
         } else if (lifetime) remember(action, params, data);
       }
       return data;
@@ -339,3 +339,12 @@ window.addEventListener("pagehide", disconnect);
 window.addEventListener("pageshow", (e) => {
   if (e.persisted) location.reload();
 });
+
+export function prime(data) {
+  remember("events.list", {}, data.events);
+  if (data.eventId && data.totals) {
+    remember("dashboard.get", { eventId: data.eventId }, data.totals);
+    if (data.roster)
+      remember("guests.list", rosterParams(data.eventId), data.roster);
+  }
+}

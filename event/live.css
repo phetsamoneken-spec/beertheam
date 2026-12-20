@@ -1989,3 +1989,90 @@ aside {
   background: var(--blue);
   animation: travel 1.3s ease infinite;
 }
+
+/* Express status shares the dashboard grid. Keep the camera stable as scans arrive. */
+#express {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 14px 18px;
+}
+#signal {
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--navy);
+  overflow-wrap: anywhere;
+}
+.sync-actions {
+  display: flex;
+  gap: 8px;
+  grid-column: 2;
+  grid-row: 1;
+}
+.sync-actions button {
+  font-size: 13px;
+  min-height: 40px;
+  padding: 8px 14px;
+  background: var(--light);
+  color: var(--blue);
+  white-space: nowrap;
+}
+#feedback {
+  grid-column: 1/-1;
+  display: grid;
+  gap: 4px;
+  max-height: 104px;
+  overflow: auto;
+  overflow-anchor: none;
+}
+#feedback:empty {
+  display: none;
+}
+#feedback > div {
+  padding: 7px 12px;
+  border-radius: 12px;
+  font-weight: 650;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  background: #fff0be;
+  color: #754303;
+}
+#feedback > [data-scan="confirmed"] {
+  color: #005431;
+  background: #d3f8e5;
+}
+#feedback > [data-scan="failed"] {
+  color: #a31e33;
+  background: #ffe5ea;
+}
+main[data-screen="scan"] #feedback {
+  height: 80px;
+  display: block;
+}
+main[data-screen="scan"] #feedback:empty {
+  height: 0;
+}
+#feedback > div + div {
+  margin-top: 4px;
+}
+#roster .person {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
+}
+@media (max-width: 800px) {
+  #express {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+  .sync-actions {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .sync-actions button {
+    flex: 1;
+    white-space: normal;
+    padding: 7px;
+  }
+}

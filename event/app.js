@@ -437,7 +437,7 @@ function execute(db, q, io) {
     (x) => x.auth_subject === subject2 && x.status === "active"
   );
   need(u, "FORBIDDEN");
-  const admin2 = u.role === "admin", actor = u.user_id;
+  const owner = u.role === "admin", admin2 = owner || u.role === "manager", actor = u.user_id;
   need(admin2 || u.role === "staff", "FORBIDDEN");
   const keys = {
     "auth.me": "",
@@ -489,14 +489,17 @@ function execute(db, q, io) {
     }
   }
   if (a === "auth.me") return { name: u.display_name, role: u.role };
-  if (a === "settings.get") return db.Settings;
+  if (a === "settings.get") {
+    need(admin2, "FORBIDDEN");
+    return db.Settings;
+  }
   if (a === "events.list")
     return db.Events.flatMap((e2) => {
       const grant = db.EventAccess.find(
         (x) => x.event_id === e2.event_id && x.user_id === actor && x.status === "active"
       );
       const { event_id, name, event_date, venue, status: status2 } = e2;
-      return admin2 ? [{ ...e2, gate_id: "Admin" }] : grant && status2 === "open" ? [
+      return admin2 ? [{ ...e2, gate_id: owner ? "Admin" : "Manager" }] : grant && status2 === "open" ? [
         {
           event_id,
           name,
@@ -508,7 +511,7 @@ function execute(db, q, io) {
       ] : [];
     });
   if (a === "users.list") {
-    need(admin2, "FORBIDDEN");
+    need(owner, "FORBIDDEN");
     return {
       users: db.Users,
       access: db.EventAccess,
@@ -516,7 +519,7 @@ function execute(db, q, io) {
     };
   }
   if (a === "users.update") {
-    need(admin2, "FORBIDDEN");
+    need(owner, "FORBIDDEN");
     const x = p.user;
     only(x, "email display_name auth_subject status");
     const sub = field(x.auth_subject), old = db.Users.find((y) => y.auth_subject === sub);
@@ -573,7 +576,7 @@ function execute(db, q, io) {
   need(e, "FORBIDDEN");
   const same = (x) => x.event_id === e.event_id;
   if (a.startsWith("access.")) {
-    need(admin2, "FORBIDDEN");
+    need(owner, "FORBIDDEN");
     need(db.Users.some((x) => x.user_id === p.userId && x.role === "staff"));
     const grant = a === "access.assign";
     save2("EventAccess", {
@@ -585,7 +588,7 @@ function execute(db, q, io) {
     audit(p.userId);
     return {};
   }
-  const gate = admin2 ? "Admin" : db.EventAccess.find(
+  const gate = admin2 ? owner ? "Admin" : "Manager" : db.EventAccess.find(
     (x) => same(x) && x.user_id === actor && x.status === "active"
   )?.gate_id;
   need(
@@ -616,11 +619,15 @@ function execute(db, q, io) {
   if (a === "guests.list") {
     const search2 = field(p.search || "", true).toLowerCase();
     const code = p.code === void 0 ? "" : field(p.code).normalize("NFKC").toUpperCase();
+    const limit = io.limit || 20;
     const matches = guests2.filter(
       (g) => (!p.department || p.department === g.department) && (!p.filter || p.filter === (confirmed.has(g.guest_id) ? "arrived" : "pending")) && (code ? g.store_code === code || g.guest_code === code : [g.full_name, g.guest_code, g.store_code].join(" ").toLowerCase().includes(search2))
     );
     return {
-      rows: matches.slice(page2 * 20, page2 * 20 + 20).map(view),
+      rows: matches.slice(page2 * limit, (page2 + 1) * limit).map((g) => ({
+        ...view(g),
+        ...io.lookup ? { validation: g.qr_token_hash || "" } : {}
+      })),
       total: matches.length,
       ...admin2 ? { eventTotal: guests2.length } : {},
       departments: [...new Set(guests2.map((g) => g.department))]
@@ -698,9 +705,12 @@ function execute(db, q, io) {
       };
       save2("Attendance", row2);
       audit(row2.attendance_id);
+    } else if (!prior) {
+      audit(original.attendance_id, "attendance.duplicate");
     }
     return {
       result: prior ? "IDEMPOTENT_REPLAY" : original ? "ALREADY_CHECKED_IN" : "CHECKED_IN",
+      guestId: g.guest_id,
       name: g.full_name,
       time: original?.checked_in_at || now,
       gate: original?.gate_id || gate
@@ -749,8 +759,8 @@ function execute(db, q, io) {
       arrived: arrived2,
       fingerprint
     });
-    io.clearGuests(
-      guests2.map(deletedGuest),
+    (io.deleteGuestRows || io.clearGuests)(
+      io.deleteGuestRows ? guests2 : guests2.map(deletedGuest),
       auditEntry(e.event_id, a, id, detail)
     );
     return { count: p.count };
@@ -758,6 +768,11 @@ function execute(db, q, io) {
   if (a === "guests.delete") {
     const target = all.find((g) => g.guest_id === field(p.guestId));
     need(target, "INVALID_INPUT");
+    if (io.deleteGuestRows) {
+      need(target.status === "active");
+      io.deleteGuestRows([target], auditEntry(target.guest_id));
+      return { guest_id: target.guest_id };
+    }
     need(!confirmed.has(target.guest_id), "GUEST_CHECKED_IN");
     if (target.status === "deleted") return { guest_id: target.guest_id };
     need(target.status === "active");
@@ -1434,10 +1449,11 @@ function stopCamera() {
   on = false;
 }
 async function torch() {
+  if (!stream?.getVideoTracks()[0]?.getCapabilities?.().torch) return;
   await stream.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: !on }] });
   on = !on;
 }
-async function startCamera(video, submit2) {
+async function startCamera(video, submit2, continuous = false) {
   const id = ++serial;
   const s = await navigator.mediaDevices.getUserMedia({
     video: { facingMode: { ideal: "environment" } },
@@ -1451,8 +1467,16 @@ async function startCamera(video, submit2) {
   video.srcObject = s;
   await video.play();
   if (id !== serial) return;
-  if (s.getVideoTracks()[0].getCapabilities?.().torch)
-    document.querySelector("#torch").hidden = false;
+  const track = s.getVideoTracks()[0];
+  const caps = track.getCapabilities?.();
+  if (caps?.focusMode?.includes("continuous"))
+    try {
+      await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+    } catch {
+    }
+  if (id !== serial) return;
+  let seen = "", lastSeen = 0;
+  if (caps?.torch) document.querySelector("#torch").hidden = false;
   let lastFallback = 0, detector, last = 0;
   try {
     if ((await BarcodeDetector.getSupportedFormats()).includes("qr_code"))
@@ -1475,9 +1499,14 @@ async function startCamera(video, submit2) {
           token = decode(video, video.videoWidth, video.videoHeight);
         }
         if (token && id === serial) {
-          stopCamera();
-          submit2(token);
-          return;
+          if (!continuous) {
+            stopCamera();
+            submit2(token);
+            return;
+          }
+          if (seen !== token || now - lastSeen > 1250) submit2(token);
+          seen = token;
+          lastSeen = now;
         }
       } catch {
         detector = null;
@@ -1739,6 +1768,12 @@ var guestCodes = (g) => [
   g.store_code && t("\u0EAE\u0EC9\u0EB2\u0E99 ", "Store ") + g.store_code,
   t("\u0EC1\u0E82\u0E81 ", "Guest ") + g.guest_code
 ].filter(Boolean).map(esc).join(" \xB7 ");
+function guestActions() {
+  return admin && page === "guests" ? `<div class="row">${btn("new-guest", t("\u0EC0\u0E9E\u0EB5\u0EC8\u0EA1\u0EC1\u0E82\u0E81", "Add guest"), "plus")}${btn("import", t("\u0E99\u0EB3\u0EC0\u0E82\u0EBB\u0EC9\u0EB2 Excel / CSV", "Import Excel / CSV"), "upload", "")}</div>` : "";
+}
+function guestSearch() {
+  return `<form class="line"><input aria-label="Search" name="search" placeholder="${t("\u0E8A\u0EB7\u0EC8 / \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81 / \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EAE\u0EC9\u0EB2\u0E99", "Name / guest code / store code")}" value="${esc(search)}"><button class="icon" aria-label="Search">${icon("search")}</button></form>`;
+}
 async function list(generationId) {
   const r = await api("guests.list", {
     ...eid(),
@@ -1751,7 +1786,7 @@ async function list(generationId) {
   guests = r.rows;
   const clearList = admin && page === "guests" && r.eventTotal ? `<div class="line roster-tools"><b>${t("\u0EC1\u0E82\u0E81\u0E97\u0EB1\u0E87\u0EDD\u0EBB\u0E94", "All guests")} \xB7 ${r.eventTotal}</b>
       ${btn("delete-all", t("\u0EA5\u0EBB\u0E9A\u0EA5\u0EB2\u0E8D\u0E8A\u0EB7\u0EC8\u0E97\u0EB1\u0E87\u0EDD\u0EBB\u0E94", "Delete all guests"), "trash-2", "red")}</div>` : "";
-  return (admin && page === "guests" ? `<div class="row">${btn("new-guest", t("\u0EC0\u0E9E\u0EB5\u0EC8\u0EA1\u0EC1\u0E82\u0E81", "Add guest"), "plus")}${btn("import", t("\u0E99\u0EB3\u0EC0\u0E82\u0EBB\u0EC9\u0EB2 Excel / CSV", "Import Excel / CSV"), "upload", "")}</div>` : "") + `<form class="line"><input aria-label="Search" name="search" placeholder="${t("\u0E8A\u0EB7\u0EC8 / \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EC1\u0E82\u0E81 / \u0EA5\u0EB0\u0EAB\u0EB1\u0E94\u0EAE\u0EC9\u0EB2\u0E99", "Name / guest code / store code")}" value="${esc(search)}"><button class="icon" aria-label="Search">${icon("search")}</button></form>${filters(r.departments)}<section>${clearList}${guests.map((g, i) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${btn("person:" + i, esc(g.full_name) + `<small>${esc(g.department)} \xB7 ${guestCodes(g)}</small>`, "", "grow")}<span class="badge ${g.checked ? "green" : "amber"}">${g.checked ? arrived() : waiting()}</span>${admin && page === "guests" && !g.checked ? btn("qr:" + i, "", "qr-code", "icon").replace("<button", '<button aria-label="QR"') : ""}</div>`).join("") || empty()}<div class="line">${offset ? btn("prev", "", "chevron-left", "icon") : ""}<small>${offset * 20 + (r.total ? 1 : 0)}\u2013${offset * 20 + guests.length} / ${r.total}</small>${offset * 20 + 20 < r.total ? btn("next", "", "chevron-right", "icon") : ""}</div></section>`;
+  return guestActions() + `${guestSearch()}${filters(r.departments)}<section>${clearList}${guests.map((g, i) => `<div class="person"><span class="avatar">${esc(g.full_name[0])}</span>${btn("person:" + i, esc(g.full_name) + `<small>${esc(g.department)} \xB7 ${guestCodes(g)}</small>`, "", "grow")}<span class="badge ${g.checked ? "green" : "amber"}">${g.checked ? arrived() : waiting()}</span>${admin && page === "guests" && !g.checked ? btn("qr:" + i, "", "qr-code", "icon").replace("<button", '<button aria-label="QR"') : ""}</div>`).join("") || empty()}<div class="line">${offset ? btn("prev", "", "chevron-left", "icon") : ""}<small>${offset * 20 + (r.total ? 1 : 0)}\u2013${offset * 20 + guests.length} / ${r.total}</small>${offset * 20 + 20 < r.total ? btn("next", "", "chevron-right", "icon") : ""}</div></section>`;
 }
 async function reviewDeletion() {
   const current = generation;
@@ -2084,7 +2119,7 @@ function poll() {
     try {
       const data = await api(
         "dashboard.get",
-        page === "reports" ? { ...eid(), department, filter } : eid()
+        page === "reports" && (department || filter) ? { ...eid(), department, filter } : eid()
       );
       if (g !== generation) return;
       summary = data;
@@ -2144,7 +2179,7 @@ async function go(to, keep = false) {
       if (["home", "scan", "reports"].includes(page)) {
         const data = await api(
           "dashboard.get",
-          page === "reports" ? { ...eid(), department, filter } : eid()
+          page === "reports" && (department || filter) ? { ...eid(), department, filter } : eid()
         );
         if (g !== generation) return;
         summary = data;
