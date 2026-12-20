@@ -17,10 +17,11 @@
     <link rel="manifest" href="./live.webmanifest" />
     <link rel="icon" href="./192.png" />
     <link rel="stylesheet" href="./style.css" />
-    <link rel="stylesheet" href="./live.css?v=8.1.0" />
-    <link rel="stylesheet" href="./beerlao.css?v=8.1.0" />
-    <link rel="modulepreload" href="./sheets.js?v=8.1.0" />
-    <script type="module" src="./live.js?v=8.1.0"></script>
+    <link rel="stylesheet" href="./live.css?v=8.2.0" />
+    <link rel="stylesheet" href="./beerlao.css?v=8.2.0" />
+    <link rel="modulepreload" href="./sheets.js?v=8.2.0" />
+    <script type="module" src="./live.js?v=8.2.0"></script>
+    <script type="module" src="./motion.js?v=8.2.0"></script>
   </head>
   <body>
     <main class="entry">
@@ -39,12 +40,14 @@
             <h2 id="welcome-title">ຍິນດີຕ້ອນຮັບສູ່ Event Hub</h2>
             <p id="welcome-summary">ຈາກບັດເຊີນ ຈົນເຖິງການຕ້ອນຮັບໜ້າງານ</p>
           </div>
-          <img
-            class="brewery"
-            src="./brewery.webp"
-            alt="Lao Brewery"
-            fetchpriority="high"
-          />
+          <div class="photo-window">
+            <img
+              class="brewery"
+              src="./brewery.webp"
+              alt="Lao Brewery"
+              fetchpriority="high"
+            />
+          </div>
         </div>
         <div class="access">
           <button class="clear" type="button" id="locale">

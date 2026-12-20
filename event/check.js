@@ -1,4 +1,4 @@
-import {connect, disconnect, expressEnabled, passwordEnabled} from "./sheets.js?v=8.1.0";
+import {connect, disconnect, expressEnabled, passwordEnabled} from "./sheets.js?v=8.2.0";
 const output = document.querySelector("output");
 const retry = document.querySelector("button");
 function show(state, text) {

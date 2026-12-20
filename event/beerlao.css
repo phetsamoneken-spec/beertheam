@@ -164,11 +164,17 @@ body:has(.entry) {
   color: #443817;
   font-size: 14px;
 }
-.brewery {
+.photo-window {
   width: 100%;
   height: 0;
   min-height: 340px;
   flex: 1;
+  overflow: hidden;
+}
+.brewery {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: 50% 39%;
 }
@@ -278,10 +284,12 @@ body:has(.entry) {
     right: 19px;
     border: 0;
   }
-  .brewery {
+  .photo-window {
     height: clamp(163px, 60vw, 268px);
     min-height: 0;
     flex: none;
+  }
+  .brewery {
     object-position: 50% 46%;
   }
   .entry .access {
@@ -327,8 +335,10 @@ body:has(.entry) {
   }
 }
 @media (max-height: 720px) and (max-width: 819px) {
-  .brewery {
+  .photo-window {
     height: clamp(125px, 26svh, 185px);
+  }
+  .brewery {
     object-position: 50% 36%;
   }
 }
@@ -693,5 +703,315 @@ body:has(.entry) {
   .brand-cover,
   .home .event-strip {
     animation: arrive 0.28s ease-out;
+  }
+}
+
+/* On/off controls. Keep the native disclosure and the keyboard-operable checkbox. */
+#activate[open] {
+  padding: 0;
+  background: none;
+}
+#activate .stack {
+  background: #fff9e2;
+  border-radius: 16px;
+  padding: 14px;
+}
+#activate summary,
+.motion-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  cursor: pointer;
+  position: relative;
+}
+#activate summary::before,
+#reduce-motion {
+  appearance: none;
+  box-sizing: border-box;
+  margin: 0;
+  border: 1px solid #acb6ae;
+  background: #dce2dd;
+  width: 46px;
+  min-height: 26px;
+  height: 26px;
+  border-radius: 99px;
+  flex: none;
+  padding: 0;
+  order: 1;
+  cursor: pointer;
+  transform: none;
+  transition:
+    background-color 180ms,
+    border-color 180ms;
+}
+#activate[open] summary::before,
+#reduce-motion:checked {
+  transform: none;
+  background: var(--gold);
+  border-color: #b08300;
+}
+#activate summary::after,
+#reduce-motion::before {
+  content: "";
+  display: block;
+  width: 20px;
+  height: 20px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px #1726194a;
+  transition:
+    transform 210ms cubic-bezier(0.2, 0.8, 0.25, 1.3),
+    background-color 150ms;
+}
+#activate summary::after {
+  position: absolute;
+  right: 23px;
+  top: calc(50% - 10px);
+}
+#reduce-motion::before {
+  margin: 2px;
+}
+#activate[open] summary::after,
+#reduce-motion:checked::before {
+  transform: translateX(20px);
+  background: var(--navy);
+}
+.motion-settings {
+  padding: 8px 18px;
+}
+.motion-choice {
+  font-weight: 650;
+  gap: 16px;
+}
+.motion-settings small {
+  padding-bottom: 6px;
+}
+#reduce-motion:disabled {
+  cursor: default;
+}
+#reduce-motion:focus-visible {
+  outline: 3px solid #966700;
+  outline-offset: 3px;
+}
+
+/* Keep the loading layout close to the real content. */
+.placeholder-blocks i {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+}
+.placeholder-blocks b {
+  background: #eee9db;
+}
+.placeholder-blocks b + b {
+  background: #f4f2e9;
+}
+.placeholder-blocks b::after {
+  content: none;
+}
+.placeholder-blocks i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 18%,
+    #ffffffce,
+    transparent 82%
+  );
+  animation: skeleton-light 1.4s linear infinite;
+}
+.placeholder-blocks i:nth-child(2n)::after {
+  animation-delay: 100ms;
+}
+[data-loading="cards"] .placeholder-blocks {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+[data-loading="cards"] .placeholder-blocks i {
+  padding: clamp(10px, 3vw, 20px);
+  min-height: 100px;
+}
+[data-loading="cards"] .placeholder-blocks i:first-child {
+  min-height: 170px;
+  background: #fff5c7;
+}
+[data-loading="cards"] i:first-child b {
+  background: #f4e4a1;
+}
+[data-loading="rows"] .placeholder-blocks i {
+  padding-left: 68px;
+}
+[data-loading="rows"] .placeholder-blocks i::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  top: calc(50% - 18px);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #fff3be;
+}
+.motion-dots i:last-child {
+  background: #d79800;
+}
+#notice:not([data-error])::before,
+body:has(#activity:not([hidden]))::before,
+.file-picker[data-state="loading"]::after {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #f5b000,
+    var(--gold),
+    transparent
+  );
+}
+@keyframes skeleton-light {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Interaction feedback always has a static state too. */
+button:enabled:active {
+  filter: brightness(0.92);
+}
+@media (hover: hover) and (pointer: fine) {
+  .home .metric:hover,
+  .person:hover,
+  .arrival:hover,
+  .member:hover {
+    background-color: #fff9df;
+    border-color: #e8ce64;
+  }
+  button.icon:enabled:hover,
+  .roster-links button:enabled:hover,
+  .entry #locale:enabled:hover {
+    background: #fff1ae;
+    color: var(--navy);
+  }
+  #credentials input:hover:not(:focus) {
+    border-color: #c39c24;
+  }
+}
+.green .toast-icon {
+  color: var(--navy);
+  background: var(--gold);
+}
+#feedback > [data-scan="confirmed"]::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 6px;
+  vertical-align: 4px;
+  border: solid currentColor;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+  margin-right: 9px;
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  #activate[open] .stack,
+  .revealed {
+    animation: rise-in 310ms cubic-bezier(0.16, 0.8, 0.24, 1);
+  }
+  .home .metric,
+  .person,
+  .arrival,
+  .member,
+  button > svg,
+  #credentials input {
+    transition:
+      background-color 150ms,
+      border-color 150ms,
+      transform 180ms,
+      box-shadow 180ms;
+  }
+  button:enabled:active {
+    transform: scale(0.965);
+    transition-duration: 60ms;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .home .metric:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 8px 18px #64480012;
+    }
+    button:enabled:hover > svg {
+      transform: scale(1.1);
+    }
+    button[data-do="refresh"]:enabled:hover > svg {
+      transform: rotate(40deg);
+    }
+  }
+  html:not([data-reduce-motion]) .brewery {
+    transform-origin: center bottom;
+    transform: translateY(min(var(--depth, 0px), 4%)) scale(1.04);
+  }
+  html:not([data-reduce-motion]) .home .event-strip::after {
+    transform: translateY(var(--depth, 0px));
+  }
+  .green .toast-icon,
+  .result > svg.green {
+    animation:
+      stamp 340ms ease-out,
+      success-ring 520ms ease-out;
+  }
+  .green .toast-icon svg > *,
+  .result > svg.green > * {
+    stroke-dasharray: 32;
+    animation: draw-check 360ms 90ms ease-out backwards;
+  }
+  #feedback > [data-scan="confirmed"]:first-child::before {
+    animation: stamp 310ms ease-out;
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0.45;
+    translate: 0 10px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+@keyframes draw-check {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes success-ring {
+  from {
+    box-shadow: 0 0 0 0 #ffd630b3;
+  }
+  to {
+    box-shadow: 0 0 0 10px #ffd63000;
+  }
+}
+html[data-reduce-motion] *,
+html[data-reduce-motion] *::before,
+html[data-reduce-motion] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+html[data-reduce-motion] button:is(:hover, :active),
+html[data-reduce-motion] button:hover > svg,
+html[data-reduce-motion] .home .metric:hover {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  button:enabled:active {
+    transform: none;
+  }
+  *::before,
+  *::after {
+    transition: none !important;
   }
 }

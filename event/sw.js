@@ -1,5 +1,5 @@
 // Static allowlist only. Neither API responses nor user data enter CacheStorage.
-const version = "event-hub-pages-v8-2e315493e6c4d6";
+const version = "event-hub-pages-v8-17f8153ac59307";
 const scope = self.registration.scope;
 const assets = [
   "index.html",
@@ -7,11 +7,12 @@ const assets = [
   "beerlao.webp",
   "brewery.webp",
   "vientiane.svg",
-  "invitation.js?v=8.1.0",
-  "beerlao.css?v=8.1.0",
-  "live.js?v=8.1.0",
-  "live.css?v=8.1.0",
-  "sheets.js?v=8.1.0",
+  "invitation.js?v=8.2.0",
+  "beerlao.css?v=8.2.0",
+  "live.js?v=8.2.0",
+  "motion.js?v=8.2.0",
+  "live.css?v=8.2.0",
+  "sheets.js?v=8.2.0",
   "demo.html",
   "style.css",
   "app.js",
